@@ -1,0 +1,44 @@
+# MaskPair · 双图同步遮挡与对比
+
+一次框选，同时遮住前后两张截图中的同一区域。只比较剩余像素，导出可放进问题报告的对比图。
+
+[打开示例](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [单文件离线版](./index.html) · [English](README.md)
+
+[![两张虚构订单中，收件人区域已遮挡。运费从免费变为 6 美元，总价从 48 变为 54 美元。](docs/zh-CN.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/)
+
+## 先核对一张虚构订单
+
+在 GitHub 打开 `index.html`，下载原始文件并在浏览器里打开。不需要服务器、账号或扩展。
+
+1. 两张图的收件人不同，同一位置已经遮住。运费从免费变为 6 美元，总价从 48 变为 54 美元。按 **J**、**K** 逐处查看 2 个变化区域，合计 540 个可见变化像素。
+2. 选择「滑动对比」，拖动分隔线查看两个金额。回到「并排」，在任意一张图上拖框遮住总价，两边都会出现色块。此时只剩运费变化。按 Ctrl 或 ⌘ + Z 撤销。
+3. 点击「导出」，选「之前 1:1」和「之后 1:1」检查遮挡。并排图适合贴到问题报告中。单张 PNG 保留原始尺寸。Markdown 和 JSON 只含统计、图像尺寸及比较设置。
+4. 打开自己的两张 PNG，也可拖入或逐张粘贴。核对 A 和 B 的顺序。点击遮挡数量按钮可以输入精确坐标、保存布局，或把布局用于同尺寸截图。
+
+## 原理与限制
+
+- 两张图必须同宽、同高。支持静态非隔行 PNG。每张不超过 24 MiB，单边不超过 8,192 像素，总计不超过 8,388,608 像素。每组最多 128 个矩形。更换截图会清空旧布局。
+- 工具先在两份副本里用不透明深色替换遮挡区，重叠部分只统计一次，再用 [pixelmatch](https://github.com/mapbox/pixelmatch) 比较。透明内容合成到白底。默认阈值为 0.10，跳过可能由抗锯齿造成的差异。
+- 变化比例的分母是可见像素数。相邻的 12 × 12 像素网格用于汇总变化区域，定位框内可能含未变化像素。区域超过 8 个时仅标出当前区域。整张图都被遮住时不输出对比结论。
+- 浏览器和命令行对透明像素、色彩配置文件的处理可能略有差异。像素预算应在同一环境下比较。
+
+**请在分享前逐张检查。** 工具不会自动识别个人信息，也不会追踪移位后的字段。请给文字、阴影留足边距。所有图片导出都保留未遮挡的信息，差异图也含可见区域的淡色背景。布局文件包含遮挡位置。界面里的边框、编号和可编辑图层不会写进 PNG。
+
+应用不上传图片，不保存会话。为了支持撤销，编辑期间原始像素仍在当前标签页的内存中。完成后请清空会话或关闭页面。下载的应用只含程序和内置示例。不要把原图上传到公开问题中。
+
+## 在命令行重复检查
+
+使用 Node.js 22.12 或更新版本。浏览器版无需安装依赖，命令行需要安装锁定版本的 pngjs。
+
+```sh
+npm ci --ignore-scripts
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --max-changed 540
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --markdown --zh
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --out compare-output
+```
+
+示例遮挡 15,088 像素，可见 460,112 像素。允许 540 个变化时返回 0，改成 539 就返回 1。输入无效或完全遮挡时返回 2。默认只打印汇总。`--out` 会新建目录，写入三张不透明 PNG 和两份摘要，拒绝复用已有目录。没有任何遮挡时，输出图片需要显式指定 `--allow-unmasked`。
+
+[布局示例](examples/layout.json) 的矩形顺序是 `[横坐标, 纵坐标, 宽度, 高度]`。原点在左上角。四项都是整数像素，包含左、上边界，不含右、下边界。文件须为 UTF-8 JSON，最大 64 KiB。
+
+[开发测试](README.md#develop) · [第三方署名与许可](THIRD_PARTY.md) · [MIT 许可](LICENSE)

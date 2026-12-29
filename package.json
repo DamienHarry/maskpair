@@ -1,0 +1,11 @@
+{
+  "name":"maskpair",
+  "version":"0.1.0",
+  "private":true,
+  "description":"Mask both screenshots before measuring visual changes. Browser editor and a reproducible PNG checker.",
+  "type":"module",
+  "license":"MIT",
+  "engines":{"node":">=22.12"},
+  "scripts":{"build":"node build.cjs","test":"node build.cjs --check && node --test core.test.cjs cli.test.cjs"},
+  "dependencies":{"pngjs":"7.0.0"}
+}

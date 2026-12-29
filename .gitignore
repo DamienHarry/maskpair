@@ -1,0 +1,19 @@
+# Local screenshots and review outputs are private by default.
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[wW][eE][bB][pP]
+!docs/en.png
+!docs/zh-CN.png
+!examples/before.png
+!examples/after.png
+!examples/comparison.png
+maskpair-*.json
+maskpair-*.md
+maskpair-*.html
+/compare-output/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

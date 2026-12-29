@@ -1,0 +1,65 @@
+# MaskPair
+
+**Draw a rectangle once to cover both screenshots. See what changed outside it.**
+
+[Try the checkout example](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [Download the offline app](./index.html) · [简体中文](./README.zh-CN.md)
+
+[![Two checkout screenshots. The email area is covered on both. Shipping changes from free to $6, bringing the total from $48 to $54.](docs/en.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/)
+
+A checkout test fails. The receipt address is different, shipping is no longer free, and the total changed. You want to show the last two changes in a bug report without sharing either address.
+
+## Try it in a minute
+
+1. Open the [demo](https://damienharry.github.io/DamienHarry/demos/maskpair/), or open [index.html](./index.html) on GitHub, choose **Download raw file** and open the saved HTML. No server, account or browser extension is needed.
+2. The built-in pair is fictional. A shared rectangle covers the receipt details. The remaining **540 changed pixels** are in two regions, shipping and total. Use **J** and **K** to step between them.
+3. Switch to **Swipe** to compare the two amounts. Back in **Side by side**, draw over the total in either image. The other image gets the same block. Only the shipping change remains. Use **Ctrl/⌘ + Z** to undo.
+4. Select **Export** and inspect both full-size previews before sharing. The combined PNG places the screenshots next to each other. Separate PNGs keep the original dimensions. The Markdown and JSON summaries contain only settings, dimensions and aggregate counts.
+
+For your own pair, open or drop two matching PNGs, or paste them one at a time. Check the A/B order and swap if needed. **Masks** also accepts integer coordinates measured from the top left. Save a layout to reuse the rectangles and comparison settings at the same resolution.
+
+## What the comparison means
+
+| Item | How it works |
+| --- | --- |
+| Shared masks | The union of the rectangles is covered in both copies before any pixel or neighboring-edge checks. Overlaps count once. |
+| Changed pixels | [pixelmatch 8](https://github.com/mapbox/pixelmatch) compares the covered copies with a default color threshold of 0.10. Likely anti-aliasing changes are ignored unless enabled. |
+| Percentage | Changed pixels divided by visible pixels. Fully covered images cannot yield a meaningful comparison. |
+| Change regions | Neighboring occupied 12 × 12 px tiles are grouped for navigation. Bounds can include unchanged pixels. The editor outlines the selected region when more than eight exist. |
+| Pictures | The three single-image exports are opaque PNGs. The comparison sheet may shrink large images. Guides, editable mask layers and source filenames are omitted. |
+
+The browser app accepts static non-interlaced PNGs of the same size, up to 24 MiB per file, 8,192 pixels per side and 8,388,608 pixels per image. It handles up to 128 rectangles. Replacing the images resets the layout. Transparent pixels are composited onto white. Browser and CLI decoding can differ slightly with transparency and embedded color profiles. Use one environment for repeatable pixel budgets.
+
+### Privacy limits
+
+**Check both entire images.** A mask covers the same coordinates on each side. It cannot find personal information or follow moved text. Include a margin for glyphs and shadows. A layout reveals dimensions and mask positions, and timing or count data may be identifying. Even the changes PNG contains a faint view of the visible area.
+
+The page works without network access. The original images remain in tab memory to allow undo while editing. Clear the session or close the tab when finished. Saving the application includes the built-in example and program, never your current session. A static PNG export is flattened, but anything you left visible is still visible. Keep original files out of issue reports.
+
+## Check a UI in CI
+
+The optional command-line tool uses Node.js 22.12+ and the pinned PNG decoder. Run inside this repository.
+
+```sh
+npm ci --ignore-scripts
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --max-changed 540
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --markdown
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --out compare-output
+```
+
+The example covers 15,088 of 475,200 pixels. It returns 0 with a budget of 540 and 1 with a budget of 539. Invalid inputs or an entirely covered image return 2. A failed budget still produces the requested report. The default is counts on stdout. `--out` creates a **new** folder containing three flattened PNGs, `summary.json` and `summary.md`. Image output without masks needs the explicit `--allow-unmasked` switch. Review unmasked areas before publishing CI artifacts.
+
+The [example layout](examples/layout.json) uses `[x, y, width, height]` rectangles. Width and height are positive. Coordinates are integral source pixels. The top and left are included, the lower and right boundaries excluded. Layouts must be UTF-8 JSON up to 64 KiB and match the image dimensions.
+
+## Develop
+
+```sh
+npm ci --ignore-scripts
+node build.cjs
+npm test
+```
+
+The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), license notices and the comparison engine into `index.html`. Tests check the published HTML, invalid inputs, comparison budgets, output file structure and 900 generated pairs. One property test changes all bytes in covered areas and checks that the output rasters, counts and region bounds do not change.
+
+For optional UI tests, install Python Playwright and Chromium, then run `python browser_test.py`. Use `CHROMIUM_PATH` for an existing browser executable. The fixture serves only the local build from memory.
+
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md). Pixel comparison by Mapbox's pixelmatch under ISC. PNG decoding for the CLI by pngjs under MIT.

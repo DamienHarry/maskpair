@@ -1,0 +1,104 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const os=require("node:os");
+const path=require("node:path");
+const {spawnSync}=require("node:child_process");
+const {PNG}=require("pngjs");
+const {layout,FILL}=require("./src/core.mjs");
+
+function invoke(args,status=0){
+  const r=spawnSync(process.execPath,["maskpair.cjs",...args],{cwd:__dirname,encoding:"utf8",timeout:10000});
+  assert.equal(r.status,status,r.stderr);
+  assert.doesNotMatch(r.stdout+r.stderr,/sensitive-fixture|private-host|example\.test|node_modules|Error: /);
+  return r;
+}
+function folder(t){
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),"maskpair-check-"));
+  t.after(()=>fs.rmSync(temp,{force:true,recursive:true}));
+  return file=>path.join(temp,file);
+}
+function png(w,h,value=255) {
+  return PNG.sync.write({width:w,height:h,data:Buffer.alloc(w*h*4,value)});
+}
+const pair=["examples/before.png","examples/after.png"];
+const sample=[...pair,"--layout","examples/layout.json"];
+
+test("example shows a shipping and total change with one shared mask",()=>{
+  const counts=JSON.parse(invoke([...sample,"--max-changed","540"]).stdout);
+  assert.equal(counts.changed,540);
+  assert.equal(counts.hidden,15088);
+  assert.equal(counts.regions,2);
+  assert.equal(counts.visible,460112);
+  const fail=invoke([...sample,"--max-changed","539"],1);
+  assert.deepEqual(JSON.parse(fail.stdout),counts);
+  assert.match(fail.stderr,/exceed budget/);
+  assert.match(invoke([...sample,"--markdown","--zh"]).stdout,/变化区域 \| 2/);
+  assert.ok(JSON.parse(invoke(pair).stdout).changed>540);
+});
+
+test("flattened output removes private bytes, masks both sides, never copies file names",t=>{
+  const temp=folder(t);
+  const path1=temp("sensitive-fixture.png"), path2=temp("private-host.png");
+  const config=temp("plan.json"), dir1=temp("first"), dir2=temp("second");
+  const data=PNG.sync.read(png(42,23));
+  const write=(p,c)=>{
+    data.data.fill(c,0,4*42*3);
+    fs.writeFileSync(p,PNG.sync.write(data));
+  };
+  const save=(l,r,out)=>{
+    write(path1,l);write(path2,r);
+    return invoke([path1,path2,"--layout",config,"--out",out]);
+  };
+  fs.writeFileSync(config,JSON.stringify(layout(42,23,[[0,0,42,3]])));
+  const result=JSON.parse(save(10,20,dir1).stdout);
+  assert.equal(result.changed,0);
+  assert.equal(result.hidden,126);
+  save(59,178,dir2);
+  const names=["after.png","before.png","changes.png","summary.json","summary.md"];
+  assert.deepEqual(fs.readdirSync(dir1).sort(),names);
+  for(const name of names){
+    const bytes=fs.readFileSync(path.join(dir1,name));
+    assert.deepEqual(bytes,fs.readFileSync(path.join(dir2,name)));
+    if(!name.endsWith(".png"))continue;
+    const output=PNG.sync.read(bytes);
+    for(let i=0;i<126;i++) assert.deepEqual(Array.from(output.data.subarray(i*4,i*4+4)),FILL);
+    let n=8;
+    while(n<bytes.length){
+      const chunk=bytes.toString("ascii",n+4,n+8);
+      assert.ok(["IHDR","IDAT","IEND"].includes(chunk),chunk);
+      n+=12+bytes.readUInt32BE(n);
+    }
+    assert.equal(n,bytes.length);
+  }
+});
+
+test("a pre-existing output folder and no-mask export cannot silently succeed",t=>{
+  const tmp=folder(t),dest=tmp("comparison");
+  assert.match(invoke([...pair,"--out",dest],2).stderr,/No masks/);
+  assert.ok(!fs.existsSync(dest));
+  invoke([...pair,"--out",dest,"--allow-unmasked"]);
+  const prior=fs.readFileSync(path.join(dest,"before.png"));
+  assert.match(invoke([...sample,"--out",dest],2).stderr,/new directory/);
+  assert.deepEqual(fs.readFileSync(path.join(dest,"before.png")),prior);
+});
+
+test("unusable layouts, differing dimensions and truncated PNG refuse with generic messages",t=>{
+  const tmp=folder(t);
+  const file=tmp("sensitive-fixture.png");
+  const raw=tmp("private-host.json");
+  fs.writeFileSync(file,png(25,32));
+  assert.match(invoke([file,pair[1]],2).stderr,/identical dimensions/);
+  fs.writeFileSync(raw,JSON.stringify(layout(25,32,[[0,0,25,32]])));
+  assert.match(invoke([file,file,"--layout",raw],2).stderr,/All pixels/);
+  invoke([...pair,"--layout",raw],2);
+  fs.writeFileSync(raw,'{"private-host":42}');
+  invoke([...pair,"--layout",raw],2);
+  fs.writeFileSync(file,Buffer.from("private-host"));
+  invoke([file,file],2);
+  invoke([tmp("sensitive-fixture-missing.png"),pair[0]],2);
+  for(const flags of [["--unknown"],["--max-changed","-1"],["--max-changed","1.5"],["--zh","--zh"]]){
+    invoke([...sample,...flags],2);
+  }
+});

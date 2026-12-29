@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="Cover matching areas on two screenshots and compare the remaining pixels. Download flattened PNGs, a Markdown summary, or a reusable MaskPair layout. No upload.">
+<title>MaskPair · Shield two screenshots before comparing them</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23191c26'/%3E%3Cpath d='M7 9h19v16H7z' fill='%23ff8057'/%3E%3Cpath d='M14 15h19v16H14z' fill='%23fff'/%3E%3Cpath d='M14 15h12v10H14z' fill='%23191c26'/%3E%3C/svg%3E">
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="sprites" aria-hidden="true">
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h9v3M3 18l2-7h17l-3 8H3z"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h10l5 5v13H5zM14 4v5h5M9 13h6m-6 4h4"/></symbol>
+<symbol id="i-pair" viewBox="0 0 24 24"><rect x="2" y="5" width="8" height="14" rx="1"/><rect x="14" y="5" width="8" height="14" rx="1"/></symbol>
+<symbol id="i-diff" viewBox="0 0 24 24"><path d="M5 21V3h14v18zM12 3v18M12 9l6-6m-6 12 7-7m-7 13 7-7"/></symbol>
+<symbol id="i-slide" viewBox="0 0 24 24"><path d="M12 2v20M3 12h5l-3-3m3 3-3 3m16-3h-5l3-3m-3 3 3 3"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 10h10a6 6 0 1 1 0 12h-3M9 5l-5 5 5 5" transform="translate(0 -2)"/></symbol>
+<symbol id="i-mask" viewBox="0 0 24 24"><path d="M3 7V4h4m10 0h4v3M3 17v3h4m10 0h4v-3"/><rect x="4" y="9" width="16" height="6" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+<symbol id="i-arr" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6"/></symbol>
+</svg>
+<header><div class="wrap bar">
+<div class="row logoGroup"><div class="brand"><svg width="33" height="33" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#1b1e2b"/><rect x="7" y="9" width="19" height="16" rx="2" fill="#ff794d"/><rect x="14" y="15" width="19" height="16" rx="2" fill="#fff"/><path d="M14 15h12v10H14z" fill="#1b1e2b"/></svg>MaskPair</div>
+<span class="local"><svg class="icon"><use href="#i-shield"/></svg><span data-t="offline"></span></span></div>
+<div class="row mast"><button id="demo" class="plain" data-t="demo"></button><button id="saveApp" class="plain"><svg class="icon"><use href="#i-save"/></svg><span data-t="save"></span></button><button id="lang">中文</button></div>
+</div></header>
+<main class="wrap">
+<div class="bar intro">
+<div><h1 data-t="heading">Compare screenshots</h1><p data-t="lede"></p></div>
+<div class="row"><button id="open"><svg class="icon"><use href="#i-open"/></svg><span data-t="open"></span></button><button id="export" class="primary" disabled><svg class="icon"><use href="#i-out"/></svg><span data-t="export"></span></button></div>
+</div>
+<noscript>This offline tool requires JavaScript. 请启用 JavaScript。</noscript>
+<div role="alert" class="warn" id="error" hidden></div>
+<section class="desk" id="desk" aria-label="Comparison">
+<div class="bar tools">
+<div class="row modes" role="group" aria-label="View">
+<button data-mode="pair" aria-pressed="true"><svg class="icon"><use href="#i-pair"/></svg><span data-t="pair"></span></button>
+<button data-mode="diff" aria-pressed="false"><svg class="icon"><use href="#i-diff"/></svg><span data-t="diff"></span></button>
+<button data-mode="swipe" aria-pressed="false"><svg class="icon"><use href="#i-slide"/></svg><span data-t="swipe"></span></button>
+</div>
+<div class="row edits">
+<button id="maskButton"><svg class="icon"><use href="#i-mask"/></svg><span id="maskLabel"></span></button>
+<button id="undo" class="square" data-title="undo" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
+<button id="redo" class="square" data-title="redo" disabled><svg class="icon flip"><use href="#i-undo"/></svg></button>
+<span class="divider"></span>
+<button id="settings"><svg class="icon"><use href="#i-tune"/></svg><span data-t="settings"></span></button>
+</div>
+</div>
+<div id="empty" hidden><p data-t="empty"></p></div>
+<div id="stage">
+<div class="panes">
+<article id="paneA" class="pane">
+<div class="panelHeader"><span class="role"><b>A</b><span data-t="before"></span></span><span class="resolution"></span></div>
+<div class="canvasBox"><canvas id="left" data-title="before"></canvas><div class="feedback"></div></div>
+</article>
+<article id="paneB" class="pane">
+<div class="panelHeader"><span class="role"><b>B</b><span data-t="after"></span></span><span class="resolution"></span></div>
+<div class="canvasBox"><canvas id="right" data-title="after"></canvas><div class="feedback"></div></div>
+</article>
+<article id="single" class="pane" hidden>
+<div class="panelHeader"><span id="singleName"></span><span class="resolution"></span></div>
+<div class="canvasBox"><canvas id="one"></canvas><div class="feedback"></div></div>
+<div id="swipeControl" class="row" hidden><span data-t="before"></span><input id="swipePos" type="range" min="0" max="100" value="50" data-title="swipe"><span data-t="after"></span></div>
+</article>
+</div>
+</div>
+<div class="bar info"><div class="row"><span class="sample" id="sampleBadge" data-t="sample"></span><span id="hint"></span></div><button class="plain" id="swap" data-t="swap"></button></div>
+</section>
+<div class="summary" id="summary" aria-live="polite">
+<div><span data-t="areas"></span><strong id="regions">—</strong></div>
+<div><span data-t="changed"></span><strong id="changed">—</strong></div>
+<div><span data-t="share"></span><strong id="ratio">—</strong></div>
+<div><span data-t="hidden"></span><strong id="hidden">—</strong></div>
+</div>
+<section id="inspect" class="inspect" hidden>
+<div class="bar">
+<div class="row"><h2 data-t="inspect"></h2><span class="index" id="position"></span><span id="areaSize"></span></div>
+<div class="row"><button class="square" id="prev" data-title="prev"><svg class="icon flip"><use href="#i-arr"/></svg></button><button class="square" id="next" data-title="next"><svg class="icon"><use href="#i-arr"/></svg></button></div>
+</div>
+<div class="crops"><div><span data-t="before"></span><canvas id="cropLeft" data-title="before"></canvas></div><div><span data-t="after"></span><canvas id="cropRight" data-title="after"></canvas></div><div><span data-t="diff"></span><canvas id="cropDiff" data-title="diff"></canvas></div></div>
+<p class="sub" data-t="areaHint"></p>
+</section>
+<div id="notice" class="notice" role="status"></div>
+<footer class="bar"><span data-t="foot"></span><div class="row"><button class="plain" id="clear" data-t="clear"></button><button class="plain" id="about" data-t="about"></button></div></footer>
+</main>
+<dialog id="modal">
+<div class="bar modalTitle"><h2 id="dialogTitle"></h2><button id="close" data-title="close" class="square"><svg class="icon"><use href="#i-close"/></svg></button></div>
+<section data-page="open" hidden>
+<p data-t="importHelp"></p>
+<div class="upload"><div><button id="pickA" data-t="chooseA"></button><p id="aState"></p></div><div><button id="pickB" data-t="chooseB"></button><p id="bState"></p></div></div>
+<button id="chooseBoth" data-t="chooseBoth"></button>
+<p class="sub" data-t="importLimit"></p>
+<div class="end"><button class="primary" id="accept" data-t="compare" disabled></button></div>
+</section>
+<section data-page="settings" hidden>
+<p data-t="tuneHelp"></p>
+<label class="bar" for="tolerance"><b data-t="threshold"></b><output id="level"></output></label>
+<input type="range" id="tolerance" min="0" max="1" step="0.01">
+<label class="check"><input type="checkbox" id="aa"> <span data-t="alias"></span></label>
+<p class="sub" data-t="aliasNote"></p>
+<div class="end"><button id="defaults" data-t="defaults"></button><button class="primary" id="apply" data-t="apply"></button></div>
+</section>
+<section data-page="masks" hidden>
+<p data-t="maskHelp"></p>
+<div class="numeric"><label>X<input type="number" id="mx" min="0" step="1" value="0"></label><label>Y<input type="number" id="my" min="0" step="1" value="0"></label><label><span data-t="w"></span><input type="number" id="mw" min="1" step="1" value="1"></label><label><span data-t="h"></span><input type="number" id="mh" min="1" step="1" value="1"></label></div>
+<div class="end"><button class="primary" id="add" data-t="add"></button></div>
+<div id="maskRows"></div>
+<p class="sub" data-t="planInfo"></p>
+<div class="end"><button id="loadLayout" data-t="loadPlan"></button><button id="saveLayout" data-t="savePlan"></button></div>
+</section>
+<section data-page="export" hidden>
+<p id="shareInfo"></p>
+<div class="row previewTabs" aria-label="Export preview">
+<button data-review="preview" data-t="pair" aria-pressed="true"></button>
+<button data-review="left" aria-pressed="false"><span data-t="before"></span> 1:1</button>
+<button data-review="right" aria-pressed="false"><span data-t="after"></span> 1:1</button>
+<button data-review="diff" aria-pressed="false"><span data-t="diff"></span> 1:1</button></div>
+<div class="preview" id="previewBox" tabindex="0"><canvas id="preview"></canvas><canvas id="fullReview" hidden></canvas></div>
+<p class="sub" data-t="review"></p>
+<a id="savePair" class="primary" download="maskpair-comparison.png" data-t="sheet" hidden></a>
+<p id="rendering" role="status" data-t="rendering"></p>
+<div class="row outputGroup"><button id="saveBefore" data-t="saveA"></button><button id="saveAfter" data-t="saveB"></button><button id="saveChanges" data-t="saveChanges"></button></div>
+<hr><h3 data-t="summaryOnly"></h3>
+<p class="sub" data-t="aggregate"></p>
+<div class="row outputGroup"><button id="saveMD">Markdown</button><button id="saveJSON">JSON</button><button id="copy" data-t="copy"></button></div>
+</section>
+<section data-page="about" hidden>
+<p data-t="one"></p><p data-t="two"></p><p data-t="three"></p>
+<p class="sub" data-t="shortcuts"></p>
+<details><summary data-t="credits"></summary><pre id="license"></pre></details>
+</section>
+<p class="dialogMsg" id="dialogStatus" role="status"></p>
+</dialog>
+<input type="file" id="file" accept=".png,image/png" multiple hidden>
+<input type="file" id="layoutFile" accept=".json,application/json" hidden>
+<script id="runtime">@@JS@@</script>
+</body>
+</html>
