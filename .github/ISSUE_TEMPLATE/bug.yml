@@ -1,0 +1,54 @@
+name: Mask or comparison problem · 遮挡与对比问题
+description: Describe unexpected masks, visible changes, map cells or image exports on invented pictures. 使用示例或虚构图片。
+body:
+  - type: markdown
+    attributes:
+      value: |-
+        **Public issue · 公开反馈**
+
+        Do not attach personal screenshots, source paths or real CI artifacts. The changes image retains visible content. A change map still shows positions. 请勿上传个人截图或工作文件，差异图保留未遮挡内容，位置图保留布局。
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen? · 出现在哪个功能
+      options:
+        - Masks and undo · 遮挡与撤销
+        - Image comparison · 图像比较
+        - Change map · 位置图
+        - PNG export · 图片导出
+        - CLI or build · 命令行或构建
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Environment · 运行环境
+      placeholder: Browser or Node version, OS and release or commit if known
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      description: Mention dimensions, rectangle coordinates, threshold and anti-aliasing settings for the invented pair.
+        请注明虚构图片的尺寸、遮挡坐标、阈值与抗锯齿设置。
+      placeholder: |-
+        1. Load the checkout example.
+        2. Select Change map → O7.
+        3. Choose Locate on both images.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed · 预期和实际结果
+      description: What location, changed count or output did you expect and what did you see? 请对比预期与实际的位置、变化数量或输出。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting · 发布前检查
+      options:
+        - label: I used fictional images and checked the visible content and coordinates before posting. 我使用了虚构图片并检查过公开内容和坐标。
+          required: true
