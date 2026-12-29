@@ -59,4 +59,12 @@ node maskpair.cjs examples/before.png examples/after.png --layout examples/layou
 
 [布局示例](examples/layout.json) 的矩形顺序是 `[横坐标, 纵坐标, 宽度, 高度]`。原点在左上角。四项都是整数像素，包含左、上边界，不含右、下边界。文件须为 UTF-8 JSON，最大 64 KiB。
 
+## 一起审阅多项检查
+
+用默认的统计 JSON 检查可见区域变化。示例中 540 个像素发生变化，距离 600 个的上限还差 60 个。文件里没有截图像素和网格位置。 把 `maskpair-counts/1` 文件导入 [BuildSlip](https://github.com/DamienHarry/buildslip)，也可以加入同一次运行的其他报告。
+
+```sh
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json > pixels.json
+```
+
 [开发测试](README.md#develop) · [第三方署名与许可](THIRD_PARTY.md) · [MIT 许可](LICENSE)

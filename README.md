@@ -68,6 +68,14 @@ This writes `change-map.svg`, `change-map.md` and `change-map.json`. Standard ou
 
 The [example layout](examples/layout.json) uses `[x, y, width, height]` rectangles. Width and height are positive. Coordinates are integral source pixels. The top and left are included, the lower and right boundaries excluded. Layouts must be UTF-8 JSON up to 64 KiB and match the image dimensions.
 
+## Combine checks in one review
+
+Check the 540 changed pixels against a 600-pixel limit. Use the default counts JSON to leave out screenshot pixels and grid locations. Open the `maskpair-counts/1` file in [BuildSlip](https://github.com/DamienHarry/buildslip) on its own or with the other reports from the same run.
+
+```sh
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json > pixels.json
+```
+
 ## Develop
 
 ```sh
