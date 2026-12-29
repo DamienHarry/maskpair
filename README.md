@@ -62,4 +62,6 @@ The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), lice
 
 For optional UI tests, install Python Playwright and Chromium, then run `python browser_test.py`. Use `CHROMIUM_PATH` for an existing browser executable. The fixture serves only the local build from memory.
 
+Chromium is the default. Install the other Playwright engines with `python -m playwright install firefox webkit`. Set `TEST_ENGINE` to `firefox` or `webkit` to run the same offline suite in each engine. These are development checks only.
+
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md). Pixel comparison by Mapbox's pixelmatch under ISC. PNG decoding for the CLI by pngjs under MIT.

@@ -36,8 +36,13 @@ def tiny(width=160, height=90, edited=False):
 def main():
     problems=[]
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
-        context=browser.new_context(offline=True,locale="en-US",accept_downloads=True,
+        engine = os.getenv("TEST_ENGINE", "chromium")
+        if engine not in ("chromium", "firefox", "webkit"):
+            raise ValueError("TEST_ENGINE must be chromium, firefox or webkit")
+        browser = getattr(pw, engine).launch(executable_path=os.getenv(engine.upper()+"_PATH") or None)
+        # Firefox and WebKit apply network emulation before route interception.
+        # All engines allow only the in-memory fixture below.
+        context=browser.new_context(offline=(engine=="chromium"),locale="en-US",accept_downloads=True,
                                     viewport={"width":1300,"height":940})
         payload=(ROOT/"index.html").read_bytes()
 
