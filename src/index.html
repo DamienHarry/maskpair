@@ -33,7 +33,7 @@
 <main class="wrap">
 <div class="bar intro">
 <div><h1 data-t="heading">Compare screenshots</h1><p data-t="lede"></p></div>
-<div class="row"><button id="open"><svg class="icon"><use href="#i-open"/></svg><span data-t="open"></span></button><button id="export" class="primary" disabled><svg class="icon"><use href="#i-out"/></svg><span data-t="export"></span></button></div>
+<div class="row"><button id="open"><svg class="icon"><use href="#i-open"/></svg><span data-t="open"></span></button><button id="map" data-t="grid" disabled></button><button id="export" class="primary" disabled><svg class="icon"><use href="#i-out"/></svg><span data-t="export"></span></button></div>
 </div>
 <noscript>This offline tool requires JavaScript. 请启用 JavaScript。</noscript>
 <div role="alert" class="warn" id="error" hidden></div>
@@ -70,6 +70,7 @@
 </article>
 </div>
 </div>
+<div class="bar cellHint" id="cellHint" hidden><span id="cellName" role="status"></span><button class="plain" id="dismissCell" data-t="dismissCell"></button></div>
 <div class="bar info"><div class="row"><span class="sample" id="sampleBadge" data-t="sample"></span><span id="hint"></span></div><button class="plain" id="swap" data-t="swap"></button></div>
 </section>
 <div class="summary" id="summary" aria-live="polite">
@@ -114,7 +115,24 @@
 <p class="sub" data-t="planInfo"></p>
 <div class="end"><button id="loadLayout" data-t="loadPlan"></button><button id="saveLayout" data-t="savePlan"></button></div>
 </section>
+<section data-page="grid" hidden>
+<p data-t="gridHint"></p>
+<img id="mapImage" alt="" width="816" height="600">
+<div class="row locate" id="locate">
+  <label for="spot" data-t="activeCells"></label>
+  <select id="spot"></select>
+  <button id="locateCell" data-t="locate"></button>
+</div>
+<p id="noActive" data-t="noActive" hidden></p>
+<p class="sub" data-t="gridNote"></p>
+<div class="row outputGroup" id="mapFiles">
+  <a id="saveMapPNG" class="primary" data-t="gridPNG" download="maskpair-change-map.png" hidden></a>
+  <span id="mapPending" role="status" data-t="rendering"></span>
+  <button id="saveMapSVG">SVG</button><button id="saveMapMD">Markdown</button><button id="saveMapJSON">JSON</button>
+</div>
+</section>
 <section data-page="export" hidden>
+<div class="bar mapTip"><span data-t="needMap"></span><button class="plain" id="mapFromExport" data-t="grid"></button></div>
 <p id="shareInfo"></p>
 <div class="row previewTabs" aria-label="Export preview">
 <button data-review="preview" data-t="pair" aria-pressed="true"></button>

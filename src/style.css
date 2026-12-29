@@ -18,8 +18,8 @@ button:hover:active:not(:disabled){transform:translateY(1px)}
 :focus-visible{outline:3px solid #3374d5;outline-offset:3px}
 button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
 button.primary:hover:not(:disabled){background:#363e53;border-color:#363e53}
-#savePair{background:var(--ink);color:#fff;text-decoration:none;padding:10px 14px;font-size:13px;font-weight:600;border-radius:8px;display:inline-block}
-#savePair:hover{background:#363e53}
+#savePair,#saveMapPNG{background:var(--ink);color:#fff;text-decoration:none;padding:10px 14px;font-size:13px;font-weight:600;border-radius:8px;display:inline-block}
+#savePair:hover,#saveMapPNG:hover{background:#363e53}
 button.plain{padding:5px 8px;border-color:transparent;background:none;color:var(--muted);font-size:13px}
 button.plain:hover:not(:disabled){background:var(--soft);border-color:transparent;color:var(--ink)}
 .sprites{position:absolute;width:0;height:0}
@@ -170,3 +170,26 @@ body.dragging .desk{outline:3px dashed #cf542c;outline-offset:4px}
  #sampleBadge{display:none}.mast{gap:0}.mast #lang{margin:0}.brand{font-size:17px}
 }
 @media(forced-colors:active){.area{outline:3px solid Highlight}.marker{border:1px solid CanvasText}}
+
+dialog:has([data-page="grid"]:not([hidden])){width:min(735px,94%)}
+#mapImage{width:100%;height:auto;max-height:47vh;object-fit:contain;display:block}
+.mapTip,.cellHint,.locate{background:#f1f4fa;border-radius:9px;color:var(--ink);font-size:13px;gap:7px;padding:8px 12px;margin-top:12px}
+.locate{font-weight:580}
+#spot{font:600 14px var(--mono);padding:8px 9px;border:1px solid #b6bdcc;border-radius:7px;color:var(--ink);background:white}
+#locateCell{margin-left:auto}
+.cellHint{margin:8px 12px 0;min-height:39px;padding:3px 9px 3px 14px}
+.cellHint button{min-height:29px;font-size:12px}
+#cellName{font:600 13px var(--mono)}
+.spotBox{position:absolute;outline:3px solid #1256a8;outline-offset:-3px;background:#397fff26;box-shadow:0 0 0 2px #ffffffb3}
+#mapFiles button{font-size:13px}
+#saveMapPNG{align-self:stretch;display:flex;justify-content:center;align-items:center;text-align:center}
+#mapPending{font-size:13px;color:var(--muted)}
+@media(max-width:560px){
+ .intro>.row{width:100%;gap:6px;align-items:stretch}.intro>.row>button{padding:8px 6px;min-width:0;flex:auto;font-size:12px}
+ .intro>.row .icon{display:none}
+ .mapTip,.cellHint,.locate{font-size:12px;gap:5px;padding:7px 8px}
+ #locateCell{padding:5px 9px;font-size:12px}
+ #cellName{font-size:12px}
+ #mapFiles{display:grid;grid-template-columns:1fr 1fr}
+}
+@media(forced-colors:active){.spotBox{outline-color:Highlight}}

@@ -12,6 +12,8 @@ maskpair-*.json
 maskpair-*.md
 maskpair-*.html
 /compare-output/
+/map-output/
+maskpair-*.svg
 node_modules/
 __pycache__/
 *.pyc

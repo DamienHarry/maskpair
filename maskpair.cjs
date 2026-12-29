@@ -11,14 +11,17 @@ const usage=[
   "  --layout PLAN.json   Apply a saved MaskPair layout to this exact resolution",
   "  --max-changed N      Exit 1 if more than N visible pixels differ",
   "  --out DIR            Write 3 flattened PNGs and 2 reports to a NEW directory",
+  "  --map-only DIR       Write a coarse change map (SVG, JSON, Markdown) to",
+  "                       a NEW directory. No screenshot or pixel counts.",
   "  --allow-unmasked     Permit image output with no masks after manual review",
   "  --markdown           Print a Markdown summary instead of counts JSON",
   "  --zh                 Chinese Markdown",
   "  -h, --help           Show this help",
   "",
   "Exit 0 for success, 1 for an exceeded pixel budget, 2 for invalid input.",
-  "Only dimensions and aggregate counts appear in the summaries. The image",
-  "outputs show ALL unmasked content. Check every layout before sharing."
+  "The --out images show ALL unmasked content. Check layouts before sharing.",
+  "The --map-only option replaces counts on stdout with relative locations.",
+  "A pattern can identify a layout even without screenshots."
 ].join("\n");
 const errors={
   usage, png:"Use complete, non-interlaced PNGs up to 24 MiB each.",
@@ -79,12 +82,21 @@ function write(folder,PNG,result,zh) {
     save("summary.md",m.markdown(counts,zh));
   }catch{throw Error("write");}
 }
+function writeMap(folder,map,zh){
+  try{fs.mkdirSync(folder,{mode:0o700});}catch{throw Error("destination");}
+  const save=(ext,body)=>fs.writeFileSync(path.join(folder,"change-map."+ext),body,{flag:"wx",mode:0o600});
+  try{
+    save("svg",m.mapSVG(map,zh));
+    save("json",JSON.stringify(map,null,2)+"\n");
+    save("md",m.mapMarkdown(map,zh));
+  }catch{throw Error("write");}
+}
 function main(args) {
   let parsed;
   try {
     parsed=parseArgs({args,allowPositionals:true,options:{
       layout:{type:"string"},out:{type:"string"},"max-changed":{type:"string"},
-      "allow-unmasked":{type:"boolean"},markdown:{type:"boolean"},zh:{type:"boolean"},
+      "map-only":{type:"string"},"allow-unmasked":{type:"boolean"},markdown:{type:"boolean"},zh:{type:"boolean"},
       help:{type:"boolean",short:"h"}
     },tokens:true});
   }catch{throw Error("usage");}
@@ -92,6 +104,8 @@ function main(args) {
   if(o.help){console.log(usage);return 0;}
   const flags=parsed.tokens.filter(t=>t.kind==="option").map(t=>t.name);
   if(files.length!==2||new Set(flags).size!==flags.length||o.out===""||o.layout==="")throw Error("usage");
+  const mapOnly=o["map-only"];
+  if(mapOnly===""||mapOnly&&(o.out||o["allow-unmasked"]))throw Error("usage");
   const budget=o["max-changed"];
   if(budget!==undefined&&(!/^\d+$/.test(budget)||!Number.isSafeInteger(Number(budget))))throw Error("usage");
   let PNG;
@@ -110,7 +124,10 @@ function main(args) {
   const result=m.compare(before.data,after.data,config);
   if(!result.counts.visible)throw Error("empty");
   if(o.out)write(o.out,PNG,result,o.zh);
-  process.stdout.write(o.markdown?m.markdown(result.counts,o.zh):JSON.stringify(result.counts,null,2)+"\n");
+  if(mapOnly)writeMap(mapOnly,result.map,o.zh);
+  const data=mapOnly?result.map:result.counts;
+  const summarize=mapOnly?m.mapMarkdown:m.markdown;
+  process.stdout.write(o.markdown?summarize(data,o.zh):JSON.stringify(data,null,2)+"\n");
   if(budget!==undefined&&result.counts.changed>Number(budget)){
     console.error("MaskPair: changed pixels exceed budget.");
     return 1;

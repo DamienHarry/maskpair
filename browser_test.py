@@ -92,6 +92,47 @@ def main():
         for width in [320,375,690,810,1280]:
             layout(width)
         click("#lang")
+        click("#map")
+        for width in [1350,890,480,375,320,1280]:
+            layout(width)
+        expected={"format":"maskpair-map/1","columns":16,"rows":10,
+                  "cells":["O7","P7","N8","O8","N9","O9"]}
+        assert json.loads(download("#saveMapJSON"))==expected
+        assert download("#saveMapSVG").replace(b"\r\n",b"\n")==(
+            ROOT/"docs/change-map.svg").read_bytes().replace(b"\r\n",b"\n")
+        assert b"O7, P7, N8, O8, N9, O9" in download("#saveMapMD")
+        png=download("#saveMapPNG")
+        assert png.startswith(b"\x89PNG") and struct.unpack(">II",png[16:24])==(1632,1200)
+        pixels=page.evaluate("""async png=>{
+          const bytes=Uint8Array.from(atob(png),c=>c.charCodeAt(0));
+          const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+          const c=document.createElement("canvas");c.width=1632;c.height=1200;
+          const ctx=c.getContext("2d");ctx.drawImage(bitmap,0,0);
+          const at=(x,y)=>Array.from(ctx.getImageData(2*x,2*y,1,1).data);
+          const hits=[];
+          for(let y=0;y<10;y++)for(let x=0;x<16;x++){
+            const a=at(82+44*x,123+39*y),center=at(92+44*x,130+39*y);
+            const name=String.fromCharCode(65+x)+(y+1);
+            if(a.join()==="204,64,24,255"&&center.join()==="255,255,255,255")hits.push(name);
+            else if(a.join()!=="233,238,246,255"||center.join()!=="233,238,246,255")return [name,a,center];
+          }
+          return hits;
+        }""",base64.b64encode(png).decode())
+        assert pixels==expected["cells"],pixels
+        el("#spot").select_option("O7")
+        click("#locateCell")
+        assert el(".spotBox").count()==2
+        expect(el("#cellName")).to_have_text("O7 · x 770–824 · y 324–377")
+        assert not el("#mapImage").get_attribute("src") and el("#spot option").count()==0
+        page.keyboard.press("Escape")
+        expect(el("#cellHint")).not_to_be_visible()
+        click("#lang")
+        click("#export")
+        click("#mapFromExport")
+        assert download("#saveMapSVG").replace(b"\r\n",b"\n")==(
+            ROOT/"docs/change-map-zh-CN.svg").read_bytes().replace(b"\r\n",b"\n")
+        click("#close")
+        click("#lang")
         page.keyboard.press("j")
         expect(el("#position")).to_have_text("2 / 2")
         page.keyboard.press("k")
@@ -172,6 +213,14 @@ def main():
             }""",base64.b64encode(data).decode())
             assert pixel==[160,90,True],(name,pixel)
         click("#close")
+        click("#map")
+        tiny_map=json.loads(download("#saveMapJSON"))
+        assert set(tiny_map)=={"format","columns","rows","cells"}
+        assert tiny_map["columns"]==5 and tiny_map["rows"]==2
+        for name in ["#saveMapMD","#saveMapSVG"]:
+            rendered=download(name)
+            assert b"data:image" not in rendered and b"<script" not in rendered
+        click("#close")
         clean=download("#saveApp")
         assert base64.b64encode(tiny()) not in clean and b"ISC License" in clean
         assert not page.evaluate("localStorage.length||sessionStorage.length")
@@ -179,6 +228,7 @@ def main():
         click("#clear")
         expect(el("#empty")).to_be_visible()
         expect(el("#export")).to_be_disabled()
+        expect(el("#map")).to_be_disabled()
         assert page.evaluate("Array.from(document.querySelectorAll('canvas')).every(c=>c.width===1&&c.height===1)")
         payload=clean
         page.reload()

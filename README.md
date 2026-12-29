@@ -17,6 +17,16 @@ A checkout test fails. The receipt address is different, shipping is no longer f
 
 For your own pair, open or drop two matching PNGs, or paste them one at a time. Check the A/B order and swap if needed. **Masks** also accepts integer coordinates measured from the top left. Save a layout to reuse the rectangles and comparison settings at the same resolution.
 
+## Report the location without sharing a screenshot
+
+Choose **Change map**. The example marks six cells of a 16 × 10 grid. Select **O7 → Locate on both images** to highlight part of the shipping change on your own copies. Press **Esc** to hide the locator. Only the on-device locator shows exact pixel bounds.
+
+![Six cells near the lower right of the order changed. No screenshot appears in this map.](docs/change-map.svg)
+
+- Share a PNG or SVG diagram, a Markdown list, or the small JSON map. All four use the same grid. A dot means at least one visible change. An unmarked cell may contain covered pixels.
+- The map stores the grid size and relative addresses in reading order. It omits image pixels, input dimensions, masked rectangles, filenames and exact counts of changed pixels. **A location pattern can still reveal a layout.** Review it before posting.
+- Grid columns run from A on the left, rows from 1 at the top. Columns and rows are capped at 16 and 10. An axis is subdivided only if each resulting cell spans at least 32 source pixels along that axis. Very small images may have a single cell. The grid is separate from the finer navigation regions.
+
 ## What the comparison means
 
 | Item | How it works |
@@ -46,7 +56,15 @@ node maskpair.cjs examples/before.png examples/after.png --layout examples/layou
 node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --out compare-output
 ```
 
-The example covers 15,088 of 475,200 pixels. It returns 0 with a budget of 540 and 1 with a budget of 539. Invalid inputs or an entirely covered image return 2. A failed budget still produces the requested report. The default is counts on stdout. `--out` creates a **new** folder containing three flattened PNGs, `summary.json` and `summary.md`. Image output without masks needs the explicit `--allow-unmasked` switch. Review unmasked areas before publishing CI artifacts.
+The example covers 15,088 of 475,200 pixels. It returns 0 with a budget of 540 and 1 with a budget of 539. Invalid inputs or an entirely covered image return 2. A failed budget still produces the requested report. The default is counts on stdout. `--out` creates a **new** folder containing three flattened PNGs, `summary.json` and `summary.md`. Using `--out` without masks needs the explicit `--allow-unmasked` switch. Review unmasked areas before publishing CI artifacts.
+
+To publish a coarse map as the only artifact, use a fresh directory.
+
+```sh
+node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json --map-only map-output
+```
+
+This writes `change-map.svg`, `change-map.md` and `change-map.json`. Standard output contains the map instead of the pixel summary. The map can be generated without masks, and cannot be combined with `--out` or `--allow-unmasked`. `--max-changed` still applies to the precise visible-pixel total.
 
 The [example layout](examples/layout.json) uses `[x, y, width, height]` rectangles. Width and height are positive. Coordinates are integral source pixels. The top and left are included, the lower and right boundaries excluded. Layouts must be UTF-8 JSON up to 64 KiB and match the image dimensions.
 
@@ -58,7 +76,7 @@ node build.cjs
 npm test
 ```
 
-The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), license notices and the comparison engine into `index.html`. Tests check the published HTML, invalid inputs, comparison budgets, output file structure and 900 generated pairs. One property test changes all bytes in covered areas and checks that the output rasters, counts and region bounds do not change.
+The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), license notices and the comparison engine into `index.html`. Tests check the published HTML, invalid inputs, comparison budgets, output file structure 900 generated pairs and 240 irregular grid sizes. One property test changes all bytes in covered areas and checks that the output rasters, counts and region bounds and change map do not change. Another verifies that changes inside the same grid cells yield identical diagrams even when the original colors and image sizes differ.
 
 For optional UI tests, install Python Playwright and Chromium, then run `python browser_test.py`. Use `CHROMIUM_PATH` for an existing browser executable. The fixture serves only the local build from memory.
 

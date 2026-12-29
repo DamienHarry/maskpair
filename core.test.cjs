@@ -153,3 +153,52 @@ test("example PNGs have matching dimensions and invalid chunks fail before decod
   const interlaced=Buffer.from(data);interlaced[28]=1;
   assert.throws(()=>pngSize(interlaced),/png/);
 });
+
+const {mapSVG,mapMarkdown}=require("./src/core.mjs");
+test("map output depends only on active cells even when every background pixel and resolution changes",()=>{
+  const example=(w,h,background,editSize)=>{
+    const a=image(w,h,background), b=a.slice();
+    paint(b,w,11,8,editSize,editSize,[2,3,5,255]);
+    paint(b,w,w-2,h-1,1,1,[0,0,0,255]);
+    return compare(a,b,layout(w,h,[[w-10,h-10,10,10]],0,true));
+  };
+  const a=example(700,480,[240,200,255,255],1),b=example(975,604,[150,200,50,255],28);
+  assert.notEqual(a.counts.changed,b.counts.changed);
+  assert.deepEqual(a.map,{format:"maskpair-map/1",columns:16,rows:10,cells:["A1"]});
+  assert.deepEqual(a.map,b.map);
+  for(const zh of [true,false]){
+    assert.equal(mapSVG(a.map,zh),mapSVG(b.map,zh));
+    assert.equal(mapMarkdown(a.map,zh),mapMarkdown(b.map,zh));
+  }
+  const all=compare(image(34,22),image(34,22,[0,0,0,255]),layout(34,22,[[0,0,34,22]]));
+  assert.deepEqual(all.map.cells,[]);
+  assert.match(mapMarkdown(all.map),/None/);
+});
+test("the map renderers reject unknown fields, alternate ordering and markup",()=>{
+  const good={format:"maskpair-map/1",columns:2,rows:2,cells:["A1","B2"]};
+  for(const change of [{columns:17},{rows:11},{rows:-1},{columns:2.1},{file:"sensitive"},{format:"bad"},
+     {cells:1},{cells:["<script>"]},{cells:["C1"]},{cells:["B3"]},{cells:["B1","A1"]},
+     {cells:["A1","A1"]},{cells:[null]},{cells:["A1","B1","A2","B2","B2"]}]){
+    for(const fn of [mapSVG,mapMarkdown])assert.throws(()=>fn({...good,...change}),/map/);
+  }
+});
+test("240 irregular sizes place every visible change in exactly the expected coarse cell",()=>{
+  for(let i=0;i<240;i++){
+    const w=1+rand(621),h=1+rand(400),a=image(w,h),b=a.slice();
+    const x0=rand(w),y0=rand(h),mw=1+rand(w-x0),mh=1+rand(h-y0);
+    const points=[[0,0],[w-1,h-1],[x0,y0],...Array.from({length:rand(25)},()=>[rand(w),rand(h)])];
+    for(const [x,y] of points)paint(b,w,x,y,1,1);
+    const {map}=compare(a,b,layout(w,h,[[x0,y0,mw,mh]],0,true));
+    assert.ok(map.columns<=16&&map.rows<=10&&map.columns>=1&&map.rows>=1);
+    assert.ok(map.columns===1||Math.floor(w/map.columns)>=32);
+    assert.ok(map.rows===1||Math.floor(h/map.rows)>=32);
+    const expected=[];
+    for(let row=0;row<map.rows;row++)for(let col=0;col<map.columns;col++){
+      const x1=Math.ceil(col*w/map.columns),x2=Math.ceil((col+1)*w/map.columns);
+      const y1=Math.ceil(row*h/map.rows),y2=Math.ceil((row+1)*h/map.rows);
+      if(points.some(([x,y])=>x>=x1&&x<x2&&y>=y1&&y<y2&&
+         (x<x0||y<y0||x>=x0+mw||y>=y0+mh)))expected.push(String.fromCharCode(65+col)+(row+1));
+    }
+    assert.deepEqual(map.cells,expected);
+  }
+});

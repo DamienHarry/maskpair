@@ -102,3 +102,31 @@ test("unusable layouts, differing dimensions and truncated PNG refuse with gener
     invoke([...sample,...flags],2);
   }
 });
+
+test("map-only output writes a reviewed diagram and coarse coordinates, without screenshots or counts",t=>{
+  const temp=folder(t),dir=temp("grid");
+  const args=[...sample,"--map-only",dir];
+  const expected={format:"maskpair-map/1",columns:16,rows:10,cells:["O7","P7","N8","O8","N9","O9"]};
+  const result=invoke([...args,"--max-changed","539"],1);
+  assert.deepEqual(JSON.parse(result.stdout),expected);
+  assert.deepEqual(fs.readdirSync(dir).sort(),["change-map.json","change-map.md","change-map.svg"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,"change-map.json"))),expected);
+  const svg=fs.readFileSync(path.join(dir,"change-map.svg"),"utf8");
+  assert.equal(svg,fs.readFileSync(path.join(__dirname,"docs/change-map.svg"),"utf8").replace(/\r\n/g,"\n"));
+  assert.doesNotMatch(svg,/data:image|<image|<script|foreignObject|href|url\(|style=/i);
+  assert.match(svg,/<desc id="description">16 × 10 · O7, P7, N8, O8, N9, O9<\/desc>/);
+  assert.match(fs.readFileSync(path.join(dir,"change-map.md"),"utf8"),/O7, P7, N8, O8, N9, O9/);
+  const zh=temp("zh");
+  const translated=invoke([...sample,"--map-only",zh,"--zh","--markdown"]);
+  assert.match(translated.stdout,/变化位置/);
+  assert.equal(fs.readFileSync(path.join(zh,"change-map.svg"),"utf8"),
+    fs.readFileSync(path.join(__dirname,"docs/change-map-zh-CN.svg"),"utf8").replace(/\r\n/g,"\n"));
+  assert.equal(translated.stdout,fs.readFileSync(path.join(zh,"change-map.md"),"utf8"));
+  invoke(args,2);
+  const a=temp("unsafe"),b=temp("screenshots");
+  invoke([...sample,"--map-only",a,"--out",b],2);
+  invoke([...sample,"--map-only",a,"--allow-unmasked"],2);
+  assert.ok(!fs.existsSync(a)&&!fs.existsSync(b));
+  invoke([...pair,"--map-only",a]);
+  assert.deepEqual(fs.readdirSync(a).sort(),["change-map.json","change-map.md","change-map.svg"]);
+});

@@ -125,17 +125,24 @@ function flatten(rgba,blocked) {
 function regionsAndDiff(diff,left,blocked,width,height) {
   const tile=12, columns=Math.ceil(width/tile), rows=Math.ceil(height/tile);
   const n=columns*rows;
+  // Independent from the 12 px navigation tiles. Store one bit per coarse
+  // cell, never a crop, pixel value, mask shape or exact pixel count.
+  const cols=Math.max(1,Math.min(16,Math.floor(width/32)));
+  const bands=Math.max(1,Math.min(10,Math.floor(height/32)));
+  const activity=new Uint8Array(cols*bands);
+  const columnIndex=Uint8Array.from({length:width},(_,x)=>Math.floor(x*cols/width));
   const counts=new Uint16Array(n), xmin=new Uint16Array(n), xmax=new Uint16Array(n);
   const ymin=new Uint16Array(n), ymax=new Uint16Array(n);
   let hidden=0;
   for (let y=0,p=0; y<height; y++) {
-    const base=Math.floor(y/tile)*columns;
+    const base=Math.floor(y/tile)*columns, mapBase=Math.floor(y*bands/height)*cols;
     for (let x=0; x<width; x++,p++) {
       const i=p*4;
       if (blocked[p]) {
         hidden++;
         diff[i]=FILL[0];diff[i+1]=FILL[1];diff[i+2]=FILL[2];
       } else if (diff[i+3]) {
+        activity[mapBase+columnIndex[x]]=1;
         const j=base+Math.floor(x/tile);
         if (counts[j]++===0) {
           xmin[j]=xmax[j]=x;
@@ -176,7 +183,10 @@ function regionsAndDiff(diff,left,blocked,width,height) {
     found.push({x:x0,y:y0,width:x1-x0+1,height:y1-y0+1,pixels});
   }
   found.sort((a,b)=>b.pixels-a.pixels||a.y-b.y||a.x-b.x);
-  return {regions:found,hidden};
+  const cells=[];
+  for(const [i,value] of activity.entries())if(value)cells.push(cellName(i%cols,Math.floor(i/cols)));
+  const map={format:MAP_VERSION,columns:cols,rows:bands,cells};
+  return {regions:found,hidden,map};
 }
 
 function compare(before,after,settings) {
@@ -191,12 +201,87 @@ function compare(before,after,settings) {
   const changed=pixelmatch(left,right,diff,width,height,{
     threshold,includeAA,diffMask:true,ignoreMask:blocked,diffColor:HIGHLIGHT
   });
-  const {regions,hidden}=regionsAndDiff(diff,left,blocked,width,height);
+  const {regions,hidden,map}=regionsAndDiff(diff,left,blocked,width,height);
   const visible=width*height-hidden;
   const counts={format:"maskpair-counts/1",width,height,threshold,includeAA,
     rectangles:config.masks.length,hidden,visible,changed,
     fraction:visible?changed/visible:null,regions:regions.length};
-  return {left,right,diff,regions,counts};
+  return {left,right,diff,regions,counts,map};
+}
+
+const MAP_VERSION="maskpair-map/1";
+const cellName=(x,y)=>String.fromCharCode(65+x)+(y+1);
+
+// Enumerate all valid addresses and require row-major order. Renderers never
+// interpolate arbitrary labels or accept a layout or an image instead of a map.
+function validatedMap(value){
+  if(!value||value.format!==MAP_VERSION||Object.keys(value).length!==4||
+     !integer(value.columns)||value.columns<1||value.columns>16||
+     !integer(value.rows)||value.rows<1||value.rows>10||
+     !Array.isArray(value.cells)||value.cells.length>value.columns*value.rows)throw Error("map");
+  const {columns,rows}=value;
+  const cells=[];
+  for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
+    const name=cellName(x,y);
+    if(name===value.cells[cells.length])cells.push(name);
+  }
+  if(cells.length!==value.cells.length)throw Error("map");
+  return {columns,rows,cells};
+}
+function mapMarkdown(value,zh=false){
+  const {columns,rows,cells}=validatedMap(value);
+  const grid=columns+" × "+rows;
+  const roll=cells.length?cells.join(", "):(zh?"无":"None");
+  return [
+    zh?"## MaskPair · 变化位置图":"## MaskPair · Change map","",
+    zh?"网格为 "+grid+"，有变化的格子共 "+cells.length+" 个。":
+       "Grid "+grid+" · Active cells "+cells.length+" / "+(columns*rows),"",
+    zh?"变化位置为 "+roll+"。":"Changed cells · "+roll,"",
+    zh?"从左上角开始，列用字母，行用数字。每个标记的格子至少有一个可见像素改变。其余格子可能未变，也可能被遮挡。":
+       "Columns start at A on the left and rows at 1 on top. Each marked cell contains at least one visible change. Other cells may be unchanged or covered.","",
+    zh?"只包含相对位置。位置分布仍可能透露界面布局。":
+       "Only relative locations are shown. A pattern can still identify a layout.",""
+  ].join("\n");
+}
+function mapSVG(value,zh=false,scale=1){
+  if(scale!==1 && scale!==2)throw Error("map");
+  const {columns,rows,cells}=validatedMap(value);
+  const active=new Set(cells),title=zh?"变化位置图":"Change map";
+  const part=(x,y,w,h,r,fill)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'"/>';
+  const label=(x,y,size,s,fill="#25314c",anchor="start",weight=500)=>
+    '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+fill+'" font-size="'+size+'" font-weight="'+weight+'">'+s+'</text>';
+  const ink="#1e2941",muted="#536078",marker="#cc4018";
+  const list=cells.length?cells.join(", "):(zh?"无":"None");
+  const out=['<svg xmlns="http://www.w3.org/2000/svg" width="'+(816*scale)+'" height="'+(600*scale)+'" viewBox="0 0 816 600" role="img" aria-labelledby="title description" lang="'+(zh?"zh-CN":"en")+'">',
+    '<title id="title">MaskPair · '+title+'</title>',
+    '<desc id="description">'+columns+" × "+rows+" · "+list+'</desc>',
+    part(0,0,816,600,16,"#ffffff"),part(1,1,814,598,15,"none").replace("/>",' stroke="#d8deeb"/>'),
+    '<g font-family="system-ui, sans-serif">',
+    part(32,30,26,19,3,"#ff7848"),part(42,39,26,19,3,ink),
+    label(83,53,23,"MaskPair",ink,"start",720),label(214,53,22,title,muted,"start",560),
+    label(776,53,19,cells.length+" / "+(columns*rows)+(zh?" 格变化":" cells changed"),ink,"end",640),
+    '<g font-family="monospace">'];
+  const width=704/columns,height=390/rows;
+  const round=v=>Math.round(v*100)/100;
+  for(let col=0;col<columns;col++)
+    out.push(label(round(70+(col+0.5)*width),98,17,String.fromCharCode(65+col),muted,"middle",650));
+  for(let row=0;row<rows;row++){
+    const y=round(111+(row+0.5)*height);
+    out.push(label(44,y+6,16,String(row+1),muted,"middle",650));
+    for(let col=0;col<columns;col++){
+      const hit=active.has(cellName(col,row));
+      const x=round(70+(col+0.5)*width);
+      out.push(part(round(72+col*width),round(113+row*height),round(width-4),round(height-4),5,hit?marker:"#e9eef6"));
+      if(hit)out.push('<circle cx="'+x+'" cy="'+y+'" r="5" fill="#ffffff"/>');
+    }
+  }
+  out.push('</g>',part(35,531,19,19,4,marker),'<circle cx="44.5" cy="540.5" r="3" fill="#ffffff"/>',
+    label(66,547,17,zh?"至少一处可见变化":"At least one visible change",ink,"start",620),
+    part(385,531,19,19,4,"#e9eef6"),
+    label(416,547,17,zh?"未变或已遮挡":"Unchanged or covered",ink,"start",620),
+    label(35,577,15,zh?"仅显示大致位置。位置分布仍可能透露界面布局。":
+      "Approximate locations only. A pattern can still identify a layout.",muted),"</g>","</svg>");
+  return out.join("\n")+"\n";
 }
 
 function markdown(counts, zh=false) {
@@ -217,4 +302,4 @@ function markdown(counts, zh=false) {
     "\n| --- | ---: |\n"+rows.map(row=>"| "+row.join(" | ")+" |").join("\n")+"\n\n"+bottom+"\n";
 }
 
-export {MAX_BYTES,MAX_LAYOUT,MAX_MASKS,FILL,HIGHLIGHT,dimensions,pngSize,layout,parseLayout,fromDrag,compare,markdown};
+export {MAX_BYTES,MAX_LAYOUT,MAX_MASKS,FILL,HIGHLIGHT,dimensions,pngSize,layout,parseLayout,fromDrag,compare,markdown,mapSVG,mapMarkdown};

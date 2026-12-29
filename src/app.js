@@ -15,7 +15,7 @@ function fit(canvas,w,h){
 }
 let state=null, result=null, mode="pair", selected=0, page="", hold=null;
 let revision=0, pending=0, timer, slot=-1, inputs=[null,null], pendingFiles=[0,0];
-let previewTicket=0, previewLink="";
+let previewTicket=0, previewLink="", locator=null;
 const undo=[], redo=[];
 function number(n){return n.toLocaleString(zh?"zh-CN":"en-US");}
 function dims(s){return number(s.width)+" × "+number(s.height);}
@@ -70,6 +70,10 @@ function overlays(temp=null){
     if(pane.hidden)continue;
     if(mode==="swipe"){
       layer(host,"seam").style.left=$("swipePos").value+"%";
+      continue;
+    }
+    if(!temp&&locator){
+      rectangle(layer(host,"spotBox"),locator,w,h);
       continue;
     }
     if(!temp&&result){
@@ -136,6 +140,7 @@ function inspector(){
 }
 function moveSelection(dir){
   if(!result?.regions.length)return;
+  clearLocator();
   selected=(selected+dir+result.regions.length)%result.regions.length;
   inspector();overlays();
 }
@@ -143,7 +148,7 @@ function display(){
   const live=!!result&&!!state;
   $("empty").hidden=live;
   $("stage").hidden=$("summary").hidden=$("inspect").hidden=!live;
-  for(const node of all(".tools button,#export,#swap,#clear"))node.disabled=!live;
+  for(const node of all(".tools button,#map,#export,#swap,#clear"))node.disabled=!live;
   $("maskLabel").textContent=t("masks");
   $("sampleBadge").hidden=!state?.demo;
   $("hint").textContent="";
@@ -170,13 +175,13 @@ function display(){
   const hint=!counts.visible?"allHidden":mode==="swipe"?"slideHint":mode==="diff"?"diffHint":
     !counts.rectangles?"unmasked":original?"hint":"editHint";
   $("hint").textContent=t(hint);
-  $("export").disabled=!counts.visible;
+  $("map").disabled=$("export").disabled=!counts.visible;
   renderSingle();inspector();overlays();
 }
 function recompute(newState,computed=null){
   const {before,after,config}=newState;
   const r=computed||engine.compare(before,after,config);
-  state=newState;result=r;
+  clearLocator();state=newState;result=r;
   selected=0;revision++;
   for(const side of ["left","right"]){
     fit($(side),config.width,config.height).putImageData(new ImageData(r[side],config.width,config.height),0,0);
@@ -242,7 +247,7 @@ async function example(){
 function clearSession(){
   if(state&&!state.demo&&!confirm(t("confirmClear")))return;
   pending++;revision++;
-  hold=state=result=null;
+  clearLocator();hold=state=result=null;
   selected=0;
   undo.length=redo.length=0;
   inputs=[null,null];
@@ -254,6 +259,14 @@ function clearSession(){
   resetMessage();display();show(t("cleared"));
 }
 function closePage(){
+  if(page==="grid"){
+    previewTicket++;
+    if(previewLink)URL.revokeObjectURL(previewLink);
+    previewLink="";
+    $("saveMapPNG").removeAttribute("href");$("saveMapPNG").hidden=true;
+    $("mapImage").removeAttribute("src");$("mapImage").alt="";
+    $("spot").replaceChildren();
+  }
   if(page==="open"){
     pendingFiles[0]++;pendingFiles[1]++;
     inputs=[null,null];$("aState").textContent=$("bState").textContent="";
@@ -290,6 +303,7 @@ function openPage(name){
     }
     maskList();
   }
+  if(name==="grid")openMap();
   if(name==="export"){
     $("shareInfo").textContent=t(result.counts.rectangles?"shareInfo":"noPrivacy");
     sheet();
@@ -445,6 +459,65 @@ function saveImage(id,name){
     }else $(id).toBlob(done,"image/png");
   }catch{show(t("exportError"));}
 }
+function openMap(){
+  const map=result.map;
+  $("mapImage").alt=t("gridAlt")+" · "+(map.cells.join(", ")||t("noActive"));
+  $("mapImage").src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(engine.mapSVG(map,zh));
+  $("spot").replaceChildren(...map.cells.map(address=>new Option(address,address)));
+  $("locate").hidden=!map.cells.length;
+  $("noActive").hidden=!!map.cells.length;
+  prepareMapPNG();
+}
+function prepareMapPNG(){
+  $("mapPending").textContent=t("rendering");$("mapPending").hidden=false;
+  const fail=()=>{$("mapPending").textContent=t("exportError");};
+  // The on-screen SVG uses object-fit and a viewport-dependent size.
+  // Decode a separate intrinsic 2x image so resizing the preview cannot
+  // change the downloaded map's coordinates in WebKit.
+  const image=new Image(),ticket=++previewTicket;
+  image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(engine.mapSVG(result.map,zh,2));
+  const current=()=>ticket===previewTicket && page==="grid";
+  // Start with a fresh bitmap populated only from the fixed SVG template.
+  image.decode().then(()=>{
+    if(!current())return;
+    const canvas=document.createElement("canvas");
+    canvas.width=1632;canvas.height=1200;
+    const c=canvas.getContext("2d",{alpha:false});
+    c.fillStyle="#ffffff";c.fillRect(0,0,canvas.width,canvas.height);
+    if(image.naturalWidth!==canvas.width||image.naturalHeight!==canvas.height){fail();return;}
+    c.drawImage(image,0,0);
+    canvas.toBlob(blob=>{
+      if(!current())return;
+      if(!blob){fail();return;}
+      previewLink=URL.createObjectURL(blob);
+      $("saveMapPNG").href=previewLink;
+      $("saveMapPNG").hidden=false;
+      $("mapPending").hidden=true;
+    },"image/png");
+  }).catch(()=>{if(current())fail();});
+}
+function clearLocator(){
+  locator=null;
+  $("cellName").textContent="";$("cellHint").hidden=true;
+}
+function locateCell(){
+  const address=$("spot").value,{map:{cells,columns,rows}}=result;
+  if(!cells.includes(address))return;
+  const col=address.charCodeAt(0)-65,row=Number(address.slice(1))-1;
+  const {width:w,height:h}=state.config;
+  // Invert floor(x * columns / width) using half-open integer intervals.
+  const x=Math.ceil(col*w/columns),right=Math.ceil((col+1)*w/columns);
+  const y=Math.ceil(row*h/rows),bottom=Math.ceil((row+1)*h/rows);
+  locator=[x,y,right-x,bottom-y];
+  closePage();mode="pair";
+  $("cellName").textContent=address+" · x "+x+"–"+(right-1)+" · y "+y+"–"+(bottom-1);
+  $("cellHint").hidden=false;display();
+  $("dismissCell").focus({preventScroll:true});$("stage").scrollIntoView({block:"center"});
+}
+function dismissLocator(){
+  clearLocator();overlays();$("map").focus({preventScroll:true});
+}
+
 function review(key){
   const full=key!=="preview";
   for(const el of all("[data-review]"))el.setAttribute("aria-pressed",String(el.dataset.review===key));
@@ -524,7 +597,7 @@ click("swap",()=>{
   cancelDrag();recompute({...state,before:state.after,after:state.before});
 });
 for(const node of all("[data-mode]")){
-  node.onclick=()=>{cancelDrag();mode=node.dataset.mode;display();};
+  node.onclick=()=>{cancelDrag();clearLocator();mode=node.dataset.mode;display();};
 }
 listen("swipePos","input",()=>{renderSingle();overlays();});
 click("prev",()=>moveSelection(-1));
@@ -550,6 +623,13 @@ click("add",()=>{
 click("saveLayout",()=>saveJSON("layout.json",state.config));
 click("loadLayout",()=>{$("layoutFile").value="";$("layoutFile").click();});
 listen("layoutFile","change",()=>{const file=$("layoutFile").files[0];$("layoutFile").value="";applyLayout(file);});
+click("map",()=>openPage("grid"));
+click("mapFromExport",()=>openPage("grid"));
+click("locateCell",locateCell);
+click("dismissCell",dismissLocator);
+click("saveMapSVG",()=>saveText("change-map.svg",engine.mapSVG(result.map,zh),"image/svg+xml"));
+click("saveMapMD",()=>saveText("change-map.md",engine.mapMarkdown(result.map,zh),"text/markdown"));
+click("saveMapJSON",()=>saveJSON("change-map.json",result.map));
 click("export",()=>openPage("export"));
 click("saveBefore",()=>saveImage("left","before"));
 click("saveAfter",()=>saveImage("right","after"));
@@ -565,7 +645,7 @@ window.addEventListener("resize",()=>{if(state)overlays(hold?.rect);});
 window.addEventListener("blur",cancelDrag);
 document.addEventListener("keydown",e=>{
   if(e.isComposing||modal.open||!state)return;
-  if(e.key==="Escape")cancelDrag();
+  if(e.key==="Escape"){cancelDrag();if(locator)dismissLocator();}
   if(hold||e.altKey||e.target.tagName==="INPUT")return;
   if(e.metaKey||e.ctrlKey){
     if(e.key.toLowerCase()==="z"){e.preventDefault();travel(e.shiftKey);}
