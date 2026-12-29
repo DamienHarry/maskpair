@@ -1,0 +1,15 @@
+{
+  "format": "maskpair-layout/1",
+  "width": 880,
+  "height": 540,
+  "threshold": 0.1,
+  "includeAA": false,
+  "masks": [
+    [
+      508,
+      112,
+      334,
+      50
+    ]
+  ]
+}

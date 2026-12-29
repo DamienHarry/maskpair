@@ -189,6 +189,7 @@ function regionsAndDiff(diff,left,blocked,width,height) {
   return {regions:found,hidden,map};
 }
 
+const comparisonLayouts=new WeakMap();
 function compare(before,after,settings) {
   const config=layout(settings.width,settings.height,settings.masks,settings.threshold,settings.includeAA);
   const {width,height,threshold,includeAA}=config;
@@ -206,7 +207,9 @@ function compare(before,after,settings) {
   const counts={format:"maskpair-counts/1",width,height,threshold,includeAA,
     rectangles:config.masks.length,hidden,visible,changed,
     fraction:visible?changed/visible:null,regions:regions.length};
-  return {left,right,diff,regions,counts,map};
+  const result={left,right,diff,regions,counts,map};
+  comparisonLayouts.set(result,config);
+  return result;
 }
 
 const MAP_VERSION="maskpair-map/1";
@@ -302,4 +305,220 @@ function markdown(counts, zh=false) {
     "\n| --- | ---: |\n"+rows.map(row=>"| "+row.join(" | ")+" |").join("\n")+"\n\n"+bottom+"\n";
 }
 
-export {MAX_BYTES,MAX_LAYOUT,MAX_MASKS,FILL,HIGHLIGHT,dimensions,pngSize,layout,parseLayout,fromDrag,compare,markdown,mapSVG,mapMarkdown};
+// A separate diagnostic. Neither the reported pixel count nor the budget uses a fitted alignment.
+// A vector points from A to B. Positive x goes right, positive y goes down.
+const SHIFT_RADIUS=16;
+const SHIFT_VERSION="maskpair-shift/1";
+function shiftMask(config,pad){
+  const {width,height}=config;
+  const masks=config.masks.map(([x,y,w,h])=>{
+    const x0=Math.max(0,x-pad),y0=Math.max(0,y-pad);
+    return [x0,y0,Math.min(x+w+pad,width)-x0,Math.min(y+h+pad,height)-y0];
+  });
+  return union({width,height,masks});
+}
+function colourGap(data,p,q){
+  return Math.abs(data[p]-data[q])+Math.abs(data[p+1]-data[q+1])+Math.abs(data[p+2]-data[q+2]);
+}
+function shiftAnchors(data,blocked,width,height){
+  // One high-contrast corner per bucket. Exclude the whole search square if ANY
+  // candidate patch could reach a covered pixel or leave the image.
+  const margin=SHIFT_RADIUS+3,gridX=32,gridY=24;
+  const score=new Uint16Array(gridX*gridY),at=new Int32Array(gridX*gridY);
+  for(let y=margin;y<height-margin;y++){
+    const row=Math.floor(y*gridY/height)*gridX;
+    for(let x=margin;x<width-margin;x++){
+      const p=y*width+x,i=p*4;
+      if(blocked[p])continue;
+      const across=Math.max(colourGap(data,i,i-4),colourGap(data,i,i+4));
+      if(across<78)continue;
+      const down=Math.max(colourGap(data,i,i-4*width),colourGap(data,i,i+4*width));
+      if(down<78)continue;
+      const k=row+Math.floor(x*gridX/width);
+      const value=Math.min(across,down)*2+across+down;
+      if(value>score[k]){score[k]=value;at[k]=p;}
+    }
+  }
+  const choices=[];
+  for(let i=0;i<score.length;i++)if(score[i]){
+    const p=at[i],x=p%width,y=Math.floor(p/width);
+    const zone=Math.floor(4*y/height)*4+Math.floor(4*x/width);
+    choices.push({i:p*4,bit:1<<zone});
+  }
+  return choices;
+}
+function patchEqual(a,b,i,j,steps){
+  for(let k=0;k<steps.length;k++){
+    const u=i+steps[k],v=j+steps[k];
+    if(Math.abs(a[u]-b[v])>8||Math.abs(a[u+1]-b[v+1])>8||Math.abs(a[u+2]-b[v+2])>8)return false;
+  }
+  return true;
+}
+function shiftVotes(from,to,blocked,width,height){
+  const anchors=shiftAnchors(from,blocked,width,height);
+  const r=SHIFT_RADIUS,v=width*4;
+  const steps=[0,-4,4,-v,v,-12,12,-3*v,3*v,-v-4,-v+4,v-4,v+4,-2*v-8,-2*v+8,2*v-8,2*v+8];
+  let best=0,next=0,zones=0,dx=0,dy=0;
+  for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
+    const offset=(y*width+x)*4;
+    let votes=0,bits=0;
+    for(let k=0;k<anchors.length;k++){
+      const {i,bit}=anchors[k];
+      if(patchEqual(from,to,i,i+offset,steps)){votes++;bits|=bit;}
+    }
+    if(votes>best){
+      next=best;best=votes;dx=x;dy=y;zones=bits;
+    }else if(votes>next)next=votes;
+  }
+  let spread=0,columns=0,rows=0;
+  for(let n=0;n<16;n++)if(zones&(1<<n)){
+    spread++;columns|=1<<(n%4);rows|=1<<(n>>2);
+  }
+  const distributed=spread>=4&&(columns&(columns-1))!==0&&(rows&(rows-1))!==0;
+  // One small moving object can straddle four zone boundaries. The central
+  // 80% of supporting locations must also span a substantial part of both axes.
+  const xs=[],ys=[],offset=(dy*width+dx)*4;
+  for(const {i} of anchors)if(patchEqual(from,to,i,i+offset,steps)){
+    const p=i/4;
+    xs.push(p%width);ys.push(Math.floor(p/width));
+  }
+  function wideEnough(values,size){
+    if(values.length<12)return false;
+    values.sort((a,b)=>a-b);
+    const trim=Math.floor(values.length*.10);
+    return values[values.length-1-trim]-values[trim]>=.35*size;
+  }
+  const dispersed=distributed&&wideEnough(xs,width)&&wideEnough(ys,height);
+  const evidence={anchors:anchors.length,support:best,runnerUp:next,zones:spread,dispersed};
+  // Text rasterization or a separate edit can break exact patches. A narrow
+  // majority is usable only with at least 100 votes spread over 12 of 16 zones
+  // and at least ten times the next-best candidate. The reverse pass must agree.
+  const dense=best>=100&&spread>=12&&best*2>anchors.length&&next*10<=best;
+  const pass=dispersed&&best>=12&&(best>=anchors.length*.60||dense)&&best-next>=Math.max(4,.15*anchors.length);
+  return {dx,dy,evidence,pass};
+}
+function alignedCounts(left,right,config,dx,dy){
+  const {width,height,threshold,includeAA}=config;
+  const blocked=union(config);
+  // Compare A(x), B(x), B(x+d) at the exact same centers. Paint all three
+  // copies with the same opaque fill outside the common set, including AA neighbours.
+  // The two-row halo keeps pixelmatch's neighbour-of-neighbour checks exact at seams.
+  const stripe=Math.max(1,Math.floor(262144/width));
+  const capacity=Math.min(height,stripe+4)*width;
+  const a=new Uint8ClampedArray(4*capacity),b=new Uint8ClampedArray(4*capacity);
+  const mask=new Uint8Array(capacity),diff=new Uint8ClampedArray(4*capacity);
+  const left32=new Uint32Array(left.buffer,left.byteOffset,left.length/4);
+  const right32=new Uint32Array(right.buffer,right.byteOffset,right.length/4);
+  const outA=new Uint32Array(a.buffer),outB=new Uint32Array(b.buffer);
+  const fill=new Uint32Array(Uint8Array.from(FILL).buffer)[0];
+  const columns=Math.max(1,Math.min(16,Math.floor(width/32)));
+  const rows=Math.max(1,Math.min(10,Math.floor(height/32)));
+  const activity=new Uint8Array(columns*rows),original=new Uint8Array(columns*rows);
+  function markGrid(D,activity,top,bottom,start){
+    for(let y=top;y<bottom;y++){
+      const base=Math.floor(y*rows/height)*columns;
+      for(let x=0;x<width;x++)if(D[((y-start)*width+x)*4+3])activity[base+Math.floor(x*columns/width)]=1;
+    }
+  }
+  let compared=0,unshifted=0,residual=0;
+  for(let top=0;top<height;top+=stripe){
+    const bottom=Math.min(top+stripe,height),start=Math.max(0,top-2),end=Math.min(height,bottom+2);
+    const h=end-start,n=h*width;
+    const A=a.subarray(0,4*n),B=b.subarray(0,4*n),D=diff.subarray(0,4*n);
+    D.fill(0);
+    const opts={threshold,includeAA,ignoreMask:mask.subarray(0,n),diffMask:true,diffColor:HIGHLIGHT};
+    for(let y=start,j=0;y<end;y++){
+      const halo=y<top||y>=bottom;
+      for(let x=0;x<width;x++,j++){
+        const p=y*width+x,q=p+dy*width+dx;
+        const omit=x+dx<0||x+dx>=width||y+dy<0||y+dy>=height||blocked[p]||blocked[q];
+        outA[j]=omit?fill:left32[p];
+        outB[j]=omit?fill:right32[p];
+        mask[j]=Number(!!omit||halo);
+        if(!mask[j])compared++;
+      }
+    }
+    unshifted+=pixelmatch(A,B,D,width,h,opts);
+    markGrid(D,original,top,bottom,start);D.fill(0);
+    for(let y=start,j=0;y<end;y++)for(let x=0;x<width;x++,j++){
+      const p=y*width+x,q=p+dy*width+dx;
+      if(x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height&&!blocked[p]&&!blocked[q])outB[j]=right32[q];
+    }
+    residual+=pixelmatch(A,B,D,width,h,opts);
+    markGrid(D,activity,top,bottom,start);
+  }
+  function toMap(bits){
+    const cells=[];
+    for(let i=0;i<bits.length;i++)if(bits[i])cells.push(cellName(i%columns,Math.floor(i/columns)));
+    return {format:MAP_VERSION,columns,rows,cells};
+  }
+  return {compared,unshifted,residual,unshiftedMap:toMap(original),map:toMap(activity)};
+}
+function explainShift(comparison){
+  const config=comparisonLayouts.get(comparison);
+  if(!config)throw Error("size");
+  const {width,height}=config,{left,right,counts}=comparison;
+  if(!counts||counts.width!==width||counts.height!==height||counts.threshold!==config.threshold||
+    counts.includeAA!==config.includeAA||counts.rectangles!==config.masks.length||
+    left.length!==width*height*4||right.length!==left.length)throw Error("size");
+  const basic={format:SHIFT_VERSION,radius:SHIFT_RADIUS,original:{...counts},status:"unchanged",
+    forward:null,reverse:null,estimate:null};
+  if(!counts.visible)return {...basic,status:"covered"};
+  if(!counts.changed)return basic;
+  const blocked=shiftMask(config,SHIFT_RADIUS+3);
+  const ab=shiftVotes(left,right,blocked,width,height);
+  const ba=shiftVotes(right,left,blocked,width,height);
+  basic.forward=ab.evidence;basic.reverse=ba.evidence;
+  if(Math.min(ab.evidence.anchors,ba.evidence.anchors)<12)return {...basic,status:"sparse"};
+  if(!ab.pass||!ba.pass||ab.dx!==-ba.dx||ab.dy!==-ba.dy)return {...basic,status:"ambiguous"};
+  const {dx,dy}=ab;
+  if(!dx&&!dy)return {...basic,status:"stationary"};
+  const {compared,unshifted,residual,unshiftedMap,map}=alignedCounts(left,right,config,dx,dy);
+  if(compared<counts.visible*.75)return {...basic,status:"overlap"};
+  if(!unshifted||residual*2>unshifted)return {...basic,status:"weak"};
+  return {...basic,status:"estimated",estimate:{dx,dy,compared,excluded:counts.visible-compared,unshifted,residual,unshiftedMap,map}};
+}
+
+function shiftDescription(status,zh=false){
+  const prose={
+    unchanged:["No visible differences at this threshold.","在当前阈值下没有可见差异。"],
+    stationary:["The strongest match is at the original position. Look for local changes.","两张图在原位最吻合，可检查局部差异。"],
+    covered:["Both images are fully covered.","两张图都已完全遮挡。"],
+    sparse:["Too few visible corners to estimate a shift.","可见的角点太少，无法估算位移。"],
+    ambiguous:["The matches are scattered, repetitive or disagree across directions.","匹配分散、重复或两个方向的结果不一致，无法可靠判断。"],
+    overlap:["Too little of the original visible area remains in common.","共同区域太小，无法可靠复核。"],
+    weak:["A possible shift explains less than half of the common-area change or there is no change to explain there.","共同区域没有变化，或候选位移解释的差异不足一半。"],
+    estimated:["A small shift could explain part of the difference.","小幅平移可能解释部分差异。"]
+  };
+  if(!Object.hasOwn(prose,status))throw Error("settings");
+  return prose[status][zh?1:0];
+}
+function shiftMarkdown(report,zh=false){
+  const e=report.estimate;
+  const out=[zh?"## MaskPair · 位移检查":"## MaskPair · Shift check","",
+    shiftDescription(report.status,zh),"",
+    (zh?"原始变化像素（用于预算）":"Original changed pixels used for the budget")+" · "+report.original.changed,
+    ""];
+  if(e){
+    const sign=x=>(x>0?"+":"")+x;
+    const cells=validatedMap(e.map).cells;
+    const lines=zh?[
+      ["从 A 到 B（右、下为正）","x "+sign(e.dx)+" px, y "+sign(e.dy)+" px"],
+      ["共同可见像素",e.compared],["额外排除的像素",e.excluded],
+      ["同一区域，原位比较",e.unshifted],["同一区域，对齐后",e.residual],
+      ["残留差异所在的 A 图格子",cells.join(", ")||"无"]
+    ]:[
+      ["A to B (right and down positive)","x "+sign(e.dx)+" px, y "+sign(e.dy)+" px"],
+      ["Common visible pixels",e.compared],["Additional pixels left out",e.excluded],
+      ["Same area at original positions",e.unshifted],["Same area after alignment",e.residual],
+      ["Residual grid cells in A",cells.join(", ")||"None"]
+    ];
+    out.push(zh?"| 项目 | 结果 |":"| Measure | Result |","| --- | ---: |",...lines.map(r=>"| "+r.join(" | ")+" |"),"");
+  }
+  if(report.forward)out.push((zh?"支持该方向最佳候选的角点":"Corners supporting the best candidate per direction")+" · "+
+    ["forward","reverse"].map((key,i)=>(i?"B → A ":"A → B ")+report[key].support+"/"+report[key].anchors).join(" · "),"");
+  out.push(zh?"只检查每轴 ±16 像素内的整数平移。位移本身也可能是问题。原始差异与预算保持不变。":
+    "Integer shifts only, up to 16 pixels on each axis. A shift can itself be a regression. The original comparison and budget still apply.");
+  return out.join("\n")+"\n";
+}
+export {shiftDescription,shiftMarkdown,explainShift,MAX_BYTES,MAX_LAYOUT,MAX_MASKS,FILL,HIGHLIGHT,dimensions,pngSize,layout,parseLayout,fromDrag,compare,markdown,mapSVG,mapMarkdown};

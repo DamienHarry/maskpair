@@ -1,4 +1,13 @@
 const words = {
+  shift:["Shift check","位移检查"],tryShift:["Try a shifted pair","试用位移示例"],
+  shiftVector:["From A to B","从 A 到 B"],commonArea:["Common pixels","共同可见像素"],leftOut:["Extra pixels excluded","额外排除的像素"],
+  atOriginal:["At original positions","按原位置对比"],aligned:["After alignment","对齐后剩余差异"],
+  commonHint:["Both grids cover the same eligible positions in A. A dot means at least one changed pixel. Borders and masks that no longer line up are left out.","两张图使用 A 图中相同的有效位置。圆点表示该格至少有一个像素变化。排除超出边界或碰到遮罩的位置。"],
+  remaining:["Residual cell in A","A 图残留差异位置"],
+  shiftHint:["A shift may itself be a bug. We test integer offsets up to 16 px in both directions. This check never edits your images, masks or original budget.","位移本身也可能是问题。只检查双向各 16 像素以内的整数平移。此项检查不会更改图片、遮罩或原始预算。"],
+  shiftReport:["Counts and grid positions only","仅导出数值和网格位置"],
+  shiftWait:["Checking visible corners…","正在检查可见角点…"],
+
   heading:["Compare screenshots","截图对比"],
   lede:["Drag on either image to cover the same area on both. Only visible pixels are compared.","在任一张图上拖框，两边同步遮挡。只比较剩余的可见像素。"],
   offline:["Works offline","离线可用"],

@@ -202,3 +202,156 @@ test("240 irregular sizes place every visible change in exactly the expected coa
     assert.deepEqual(map.cells,expected);
   }
 });
+
+const {explainShift,shiftMarkdown}=require("./src/core.mjs");
+function texture(w,h,seed=72){
+  const out=image(w,h);
+  let v=seed;
+  for(let i=0;i<out.length;i+=4){
+    v=(Math.imul(1664525,v)+1013904223)>>>0;
+    out[i]=v>>>24;out[i+1]=(v>>>16)&255;out[i+2]=(v>>>8)&255;
+    if(i%28===0)out[i+3]=(v>>>4)&255;
+  }
+  return out;
+}
+function translated(data,w,h,dx,dy){
+  const out=image(w,h);
+  for(let y=Math.max(-dy,0);y<Math.min(h,h-dy);y++){
+    const x=Math.max(-dx,0),stop=Math.min(w,w-dx);
+    out.set(data.subarray((y*w+x)*4,(y*w+stop)*4),((y+dy)*w+x+dx)*4);
+  }
+  return out;
+}
+// Independent whole-frame reference. Use the normal comparison API and a second
+// copy of the masks translated into A, then remove the borders explicitly.
+function referenceShift(a,b,cfg,dx,dy){
+  const {width:w,height:h,threshold,includeAA}=cfg;
+  const masks=[...cfg.masks];
+  for(const [x,y,s,t] of cfg.masks){
+    const u=Math.max(x-dx,0),v=Math.max(y-dy,0);
+    const width=Math.min(w,x+s-dx)-u,height=Math.min(h,y+t-dy)-v;
+    if(width>0&&height>0)masks.push([u,v,width,height]);
+  }
+  if(dx)masks.push([dx>0?w-dx:0,0,Math.abs(dx),h]);
+  if(dy)masks.push([0,dy>0?h-dy:0,w,Math.abs(dy)]);
+  const shared=layout(w,h,masks,threshold,includeAA);
+  return [compare(a,b,shared),compare(a,translated(b,w,h,-dx,-dy),shared)];
+}
+test("signed integer shifts and both common-area grids agree with a whole-frame reference, including AA stripe seams",()=>{
+  let seed=300;
+  for(const [dx,dy,w,h] of [[6,4,201,159],[-9,15,250,155],[0,-16,232,173],[16,0,218,195],
+      [2,-1,785,487],[-13,-14,943,707],[1,1,1024,596]]){
+    const a=texture(w,h,++seed),b=translated(a,w,h,dx,dy);
+    const masks=[[1,2,14,15],[55,61,20,14],[57,66,27,19],[w-10,h-13,10,13]];
+    for(const y of [48,Math.floor(262144/w),2*Math.floor(262144/w)]){
+      if(y<h-20)paint(b,w,Math.floor(0.64*w),y-3+dy,9,8,[255,255,255,255]);
+    }
+    for(const includeAA of [true,false]){
+      const cfg=layout(w,h,masks,0.13,includeAA);
+      const original=compare(a,b,cfg);
+      const untouched=JSON.stringify([original.counts,original.map,cfg]);
+      const report=explainShift(original);
+      assert.equal(report.status,"estimated");
+      assert.equal(JSON.stringify([original.counts,original.map,cfg]),untouched);
+      const [before,after]=referenceShift(a,b,cfg,dx,dy);
+      const e=report.estimate;
+      assert.deepEqual([e.dx,e.dy],[dx,dy]);
+      assert.equal(e.compared,after.counts.visible);
+      assert.equal(e.compared+e.excluded,original.counts.visible);
+      assert.equal(e.unshifted,before.counts.changed);
+      assert.equal(e.residual,after.counts.changed);
+      assert.deepEqual(e.unshiftedMap,before.map);
+      assert.deepEqual(e.map,after.map);
+      assert.ok(e.residual>0);
+    }
+    const reverse=explainShift(compare(b,a,layout(w,h,masks)));
+    assert.deepEqual([reverse.estimate.dx,reverse.estimate.dy],[-dx||0,-dy||0]);
+  }
+});
+test("a pure translation leaves zero residual, without relaxing the original comparison",()=>{
+  const a=texture(260,179),b=translated(a,260,179,12,-10),cfg=layout(260,179,[],0.1,true);
+  const report=explainShift(compare(a,b,cfg));
+  assert.ok(report.original.changed>30000);
+  assert.equal(report.estimate.residual,0);
+  assert.deepEqual(report.estimate.map.cells,[]);
+  assert.equal(report.estimate.compared,(260-12)*(179-10));
+  assert.equal(report.estimate.unshiftedMap.cells.length>0,true);
+  assert.match(shiftMarkdown(report),/original comparison and budget/);
+});
+test("blank, periodic, small, stationary, split and out-of-range scenes make no unsupported claim",()=>{
+  const w=240,h=156;
+  const a=texture(w,h,63);
+  const scenarios=[
+    [a,a,"unchanged"],
+    [image(w,h),image(w,h,[1,1,1,255]),"sparse"],
+    [a,paint(a.slice(),w,50,40,30,45),"stationary"],
+    [a,translated(a,w,h,17,1),"ambiguous"],
+    [a,texture(w,h,773),"ambiguous"]
+  ];
+  const checker=image(w,h);
+  for(let y=0;y<h;y+=6)for(let x=0;x<w;x+=6)
+    if((x+y)%12===0)paint(checker,w,x,y,6,6);
+  scenarios.push([checker,translated(checker,w,h,3,3),"ambiguous"]);
+  const mixed=translated(a,w,h,5,2);
+  mixed.set(translated(a,w,h,-4,2).subarray(w*h*2),w*h*2);
+  scenarios.push([a,mixed,"ambiguous"]);
+  for(const [left,right,expected] of scenarios){
+    const report=explainShift(compare(left,right,layout(w,h)));
+    assert.equal(report.status,expected);
+    assert.equal(report.estimate,null);
+    assert.ok(shiftMarkdown(report,true));
+  }
+  assert.equal(explainShift(compare(a,a,layout(w,h,[[0,0,w,h]]))).status,"covered");
+  assert.equal(explainShift(compare(image(18,30),texture(18,30),layout(18,30))).status,"sparse");
+  const small=texture(65,65);
+  assert.equal(explainShift(compare(small,translated(small,65,65,16,16),layout(65,65))).status,"ambiguous");
+  const narrow=texture(80,80);
+  assert.equal(explainShift(compare(narrow,translated(narrow,80,80,16,16),layout(80,80))).status,"overlap");
+  assert.throws(()=>explainShift({left:a,right:a}),/size/);
+});
+test("partial motion and single-region matches do not masquerade as a global translation",()=>{
+  const w=360,h=300,scene=image(w,h),piece=texture(65,55);
+  for(let y=0;y<55;y++)scene.set(piece.subarray(y*260,y*260+260),((y+36)*w+38)*4);
+  const cfg=layout(w,h);
+  assert.equal(explainShift(compare(scene,translated(scene,w,h,4,6),cfg)).estimate,null);
+  const a=texture(w,h),b=translated(a,w,h,4,6);
+  const row=8*w*4;
+  for(let y=0;y<h;y+=56)b.set(a.subarray(y*w*4,Math.min(a.length,y*w*4+row)),y*w*4);
+  const report=explainShift(compare(a,b,cfg));
+  assert.ok(report.estimate===null||report.estimate.residual>1000);
+});
+test("changing covered pixels cannot change anchors, votes, aligned metrics, grids or exported shift notes",()=>{
+  const w=270,h=183,a=texture(w,h),b=translated(a,w,h,6,-2);
+  const masks=[[98,63,50,62],[121,41,67,61],[0,110,52,32]];
+  const cfg=layout(w,h,masks);
+  const expected=explainShift(compare(a,b,cfg));
+  assert.equal(expected.status,"estimated");
+  assert.equal(expected.estimate.residual,0);
+  for(let i=0;i<12;i++){
+    for(const box of masks){
+      paint(a,w,...box,[i*11,199,33,i*13]);
+      paint(b,w,...box,[253-i,9,i,i*21]);
+    }
+    const actual=explainShift(compare(a,b,cfg));
+    assert.deepEqual(actual,expected);
+    assert.equal(shiftMarkdown(actual),shiftMarkdown(expected));
+  }
+});
+
+test("dense distributed evidence recovers a small shift when a third of the content also changes",()=>{
+  const w=155,h=132;
+  let s=9;
+  const fill=()=>Uint32Array.from({length:w*h},()=>((s=Math.imul(s,1664525)+1013904223)>>>0)|0xff000000);
+  const a=fill(),b=fill();
+  for(let y=0;y<h-4;y++)for(let x=0;x<w-7;x++){
+    if((Math.floor(x/26)+4*Math.floor(y/24))%3!==0)b[(y+4)*w+x+7]=a[y*w+x];
+  }
+  const report=explainShift(compare(new Uint8Array(a.buffer),new Uint8Array(b.buffer),layout(w,h)));
+  assert.equal(report.status,"estimated");
+  assert.deepEqual([report.estimate.dx,report.estimate.dy],[7,4]);
+  assert.ok(report.estimate.residual>5000);
+  for(const votes of [report.forward,report.reverse]){
+    assert.ok(votes.support*2>votes.anchors&&votes.support<votes.anchors*.60);
+    assert.ok(votes.zones>=12&&votes.dispersed&&votes.runnerUp*10<=votes.support);
+  }
+});

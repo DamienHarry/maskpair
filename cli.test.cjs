@@ -130,3 +130,36 @@ test("map-only output writes a reviewed diagram and coarse coordinates, without 
   invoke([...pair,"--map-only",a]);
   assert.deepEqual(fs.readdirSync(a).sort(),["change-map.json","change-map.md","change-map.svg"]);
 });
+
+test("shift diagnostic leaves the budget on the original count and rejects image or map output modes",t=>{
+  const shifted=["examples/before.png","examples/shifted.png","--layout","examples/shifted-layout.json"];
+  const report=invoke([...shifted,"--shift"]);
+  const value=JSON.parse(report.stdout);
+  assert.deepEqual(value,JSON.parse(fs.readFileSync(path.join(__dirname,"docs/shift.json"))));
+  assert.equal(value.format,"maskpair-shift/1");
+  assert.deepEqual(value.original,JSON.parse(invoke(shifted).stdout));
+  assert.equal(value.original.changed,18843);
+  assert.equal(value.status,"estimated");
+  const e=value.estimate;
+  assert.deepEqual([e.dx,e.dy,e.compared,e.excluded,e.unshifted,e.residual],[6,4,450152,8348,18843,540]);
+  assert.equal(e.unshiftedMap.cells.length,92);
+  assert.deepEqual(e.map.cells,["O7","P7","N8","O8","N9","O9"]);
+  assert.equal(invoke([...shifted,"--shift","--max-changed","540"],1).stdout,report.stdout);
+  assert.equal(invoke([...shifted,"--shift","--max-changed","18843"]).stdout,report.stdout);
+  assert.match(invoke([...shifted,"--shift","--zh","--markdown"]).stdout,/对齐后.*540/);
+  assert.doesNotMatch(report.stdout,/base64|data:image|example\.test|layout\.json|\.png|bytes|masks|Robin/);
+  const tmp=folder(t);
+  for(const mode of ["--map-only","--out"]){
+    const folderName=tmp("no-files");
+    assert.equal(invoke([...shifted,"--shift",mode,folderName],2).stdout,"");
+    assert.equal(fs.existsSync(folderName),false);
+  }
+  const stable=JSON.parse(invoke([...sample,"--shift"]).stdout);
+  assert.equal(stable.status,"stationary");
+  assert.equal(stable.estimate,null);
+  assert.equal(invoke([...shifted,"--shift","--shift"],2).stdout,"");
+});
+test("both shifted example assets are reproducible from the synthetic receipt",()=>{
+  const r=spawnSync(process.execPath,["tools/shift-example.cjs","--check"],{cwd:__dirname,encoding:"utf8"});
+  assert.equal(r.status,0,r.stderr);
+});

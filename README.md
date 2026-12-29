@@ -2,7 +2,7 @@
 
 **Draw a rectangle once to cover both screenshots. See what changed outside it.**
 
-[Try the checkout example](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [Download the offline app](./index.html) · [简体中文](./README.zh-CN.md)
+[Try the checkout example](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [Explain a shift](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift) · [Download the offline app](./index.html) · [简体中文](./README.zh-CN.md)
 
 [![Two checkout screenshots. The email area is covered on both. Shipping changes from free to $6, bringing the total from $48 to $54.](docs/en.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/)
 
@@ -26,6 +26,20 @@ Choose **Change map**. The example marks six cells of a 16 × 10 grid. Select **
 - Share a PNG or SVG diagram, a Markdown list, or the small JSON map. All four use the same grid. A dot means at least one visible change. An unmarked cell may contain covered pixels.
 - The map stores the grid size and relative addresses in reading order. It omits image pixels, input dimensions, masked rectangles, filenames and exact counts of changed pixels. **A location pattern can still reveal a layout.** Review it before posting.
 - Grid columns run from A on the left, rows from 1 at the top. Columns and rows are capped at 16 and 10. An axis is subdivided only if each resulting cell spans at least 32 source pixels along that axis. Very small images may have a single cell. The grid is separate from the finer navigation regions.
+
+## Did the page move, or did the content change?
+
+[Open the shifted example](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift) or select **Shift check → Try a shifted pair**. The second receipt moved **6 px right and 4 px down**. Shipping and the total also changed.
+
+[![Comparing the same visible area. At original positions 18,843 pixels differ. After accounting for the translation 540 remain in six grid cells.](docs/shift-en.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift)
+
+- **Original positions** and **After alignment** both use 450,152 common pixels. Another 8,348 visible pixels would cross an edge or a mask and are left out of **both** diagnostic counts.
+- Select a remaining cell, such as **O7**, then **Locate on both images**. The corresponding rectangle starts at (770, 324) in A and (776, 328) in B. This navigation aid does not move a mask.
+- A shift can itself be a bug. **The original count of 18,843 still controls CI.** The check never edits the screenshots. The [diagnostic JSON](docs/shift.json) and Markdown contain counts, offsets and grid locations. They can reveal a page layout.
+
+The check looks for **one integer translation up to 16 px per axis**. It samples high-contrast corners in both masked images, away from borders and masks. Matches must be spread out, beat competing offsets and agree in both directions. A candidate must retain at least 75% of the visible area and remove at least half the differences there. The grids use coordinates in A. [Read the method and limits](docs/shift.md) for the exact rules.
+
+Flat colors, repetitive lists, moving panels, different zoom levels and font changes can leave too little evidence. No estimate does not establish that the layout stayed in place. Always cover sensitive information at **both** positions before sharing pictures.
 
 ## What the comparison means
 
@@ -68,6 +82,14 @@ This writes `change-map.svg`, `change-map.md` and `change-map.json`. Standard ou
 
 The [example layout](examples/layout.json) uses `[x, y, width, height]` rectangles. Width and height are positive. Coordinates are integral source pixels. The top and left are included, the lower and right boundaries excluded. Layouts must be UTF-8 JSON up to 64 KiB and match the image dimensions.
 
+### Diagnose a noisy screenshot check
+
+```sh
+node maskpair.cjs examples/before.png examples/shifted.png --layout examples/shifted-layout.json --shift --markdown
+```
+
+Drop `--markdown` for JSON. Adding `--max-changed 540` to this shifted example intentionally exits 1. The budget uses the original 18,843 changed pixels. Use `--shift` separately from `--out` or `--map-only`. The original masked exports and the location-only map remain unchanged.
+
 ## Combine checks in one review
 
 Check the 540 changed pixels against a 600-pixel limit. Use the default counts JSON to leave out screenshot pixels and grid locations. Open the `maskpair-counts/1` file in [BuildSlip](https://github.com/DamienHarry/buildslip) on its own or with the other reports from the same run.
@@ -84,7 +106,7 @@ node build.cjs
 npm test
 ```
 
-The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), license notices and the comparison engine into `index.html`. Tests check the published HTML, invalid inputs, comparison budgets, output file structure 900 generated pairs and 240 irregular grid sizes. One property test changes all bytes in covered areas and checks that the output rasters, counts and region bounds and change map do not change. Another verifies that changes inside the same grid cells yield identical diagrams even when the original colors and image sizes differ.
+The build inlines the editor, [synthetic PNG fixtures](examples/shop.html), license notices and the comparison engine into `index.html`. Tests check the published HTML, invalid inputs, comparison budgets, output file structure, 900 generated pairs and 240 irregular grid sizes. The shift suite also compares memory-bounded stripe processing to an independent full-frame reference. Run `node tools/shift-example.cjs --check` to verify the synthetic translation. One property test changes all bytes in covered areas and checks that the output rasters, counts, region bounds and change map do not change. Another verifies that changes inside the same grid cells yield identical diagrams even when the original colors and image sizes differ.
 
 For optional UI tests, install Python Playwright and Chromium, then run `python browser_test.py`. Use `CHROMIUM_PATH` for an existing browser executable. The fixture serves only the local build from memory.
 

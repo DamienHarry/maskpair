@@ -33,7 +33,7 @@
 <main class="wrap">
 <div class="bar intro">
 <div><h1 data-t="heading">Compare screenshots</h1><p data-t="lede"></p></div>
-<div class="row"><button id="open"><svg class="icon"><use href="#i-open"/></svg><span data-t="open"></span></button><button id="map" data-t="grid" disabled></button><button id="export" class="primary" disabled><svg class="icon"><use href="#i-out"/></svg><span data-t="export"></span></button></div>
+<div class="row"><button id="open"><svg class="icon"><use href="#i-open"/></svg><span data-t="open"></span></button><button id="shift" data-t="shift" disabled></button><button id="map" data-t="grid" disabled></button><button id="export" class="primary" disabled><svg class="icon"><use href="#i-out"/></svg><span data-t="export"></span></button></div>
 </div>
 <noscript>This offline tool requires JavaScript. 请启用 JavaScript。</noscript>
 <div role="alert" class="warn" id="error" hidden></div>
@@ -114,6 +114,40 @@
 <div id="maskRows"></div>
 <p class="sub" data-t="planInfo"></p>
 <div class="end"><button id="loadLayout" data-t="loadPlan"></button><button id="saveLayout" data-t="savePlan"></button></div>
+</section>
+<section data-page="shift" hidden>
+  <div class="shiftLine">
+    <p id="shiftStatus" role="status"></p>
+    <button id="tryShift" class="plain" data-t="tryShift"></button>
+  </div>
+  <div id="shiftResult" hidden>
+    <div class="shiftHeadline">
+      <div><span data-t="shiftVector"></span><strong id="shiftVector"></strong></div>
+      <div><span data-t="commonArea"></span><strong id="commonArea"></strong></div>
+      <div><span data-t="leftOut"></span><strong id="leftOut"></strong></div>
+    </div>
+    <div class="shiftPair">
+      <div><span data-t="atOriginal"></span><strong id="atOriginal"></strong>
+        <div id="originalGrid" class="miniGrid" role="img"></div></div>
+      <div><span data-t="aligned"></span><strong id="aligned"></strong>
+        <div id="alignedGrid" class="miniGrid" role="img"></div></div>
+    </div>
+    <p class="sub" id="commonHint" data-t="commonHint"></p>
+    <div class="row locate" id="shiftLocate">
+      <label for="shiftSpot" data-t="remaining"></label>
+      <select id="shiftSpot"></select>
+      <button id="shiftJump" data-t="locate"></button>
+    </div>
+  </div>
+  <div class="shiftEvidence">
+    <b id="shiftOriginal"></b>
+    <p id="shiftVotes"></p>
+    <p data-t="shiftHint"></p>
+  </div>
+  <div class="row outputGroup">
+    <span data-t="shiftReport"></span>
+    <button id="shiftMD">Markdown</button><button id="shiftJSON">JSON</button>
+  </div>
 </section>
 <section data-page="grid" hidden>
 <p data-t="gridHint"></p>

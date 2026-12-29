@@ -2,7 +2,7 @@
 
 一次框选，同时遮住前后两张截图中的同一区域。只比较剩余像素，导出可放进问题报告的对比图。
 
-[打开示例](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [单文件离线版](./index.html) · [English](README.md)
+[打开示例](https://damienharry.github.io/DamienHarry/demos/maskpair/) · [位移示例](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift) · [单文件离线版](./index.html) · [English](README.md)
 
 [![两张虚构订单中，收件人区域已遮挡。运费从免费变为 6 美元，总价从 48 变为 54 美元。](docs/zh-CN.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/)
 
@@ -24,6 +24,18 @@
 - 可下载 PNG、SVG、Markdown 或 JSON。四种格式使用同一组格子。圆点表示至少有一处可见像素发生变化，空格内也可能有遮挡。
 - 文件只记录网格大小和相对位置，省略原图像素、图片尺寸、遮挡矩形、文件名和精确像素计数。**分布仍可能透露界面布局，请在公开前核对。**
 - 列从左边的 A 开始，行从顶部的 1 开始。最多 16 列、10 行。只有在拆分后每格沿相应方向至少有 32 个像素时，才会继续细分。小图可能只有一格。这个网格独立于本机逐处查看时的精细分组。
+
+## 页面挪了几像素，内容到底改了哪里
+
+[打开位移示例](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift)，或选择「位移检查 → 试用位移示例」。第二张订单向右平移 6 像素、向下平移 4 像素，运费和总价也有变化。
+
+[![在共同可见区域里，变化像素从 18,843 个减少到 540 个。两张网格图显示变化位置。](docs/shift-zh-CN.png)](https://damienharry.github.io/DamienHarry/demos/maskpair/#shift)
+
+- 除了两张图统一的遮罩，另有 8,348 个像素在位移后会越界或碰到遮罩。两次复算都会排除它们，使用相同的 450,152 个像素位置。
+- 选中剩余的 `O7`，点击「在两图上定位」。定位框左上角在 A 图是 (770, 324)，在 B 图是 (776, 328)。定位框不能用于遮挡隐私。若敏感信息移动过，请把两处都盖住。
+- 位移本身可能就是布局问题。**预算始终使用原始的 18,843 个变化像素。** 对齐只用于分析，不修改图片或遮罩。[位移报告](docs/shift.json)不含截图像素，仍会透露尺寸、偏移和大致布局。
+
+每个方向只检查 ±16 像素内的整数平移。两次反向查找必须相互吻合，匹配点也要足够分散。至少保留原可见区的 75%，且对齐后差异减少一半以上时才报告位移。重复列表、大面积纯色、单独滚动的面板、缩放和字体差别可能让估算失败。无法估计也可能存在位移。[查看计算细节与限制](docs/shift.md)
 
 ## 原理与限制
 
@@ -59,9 +71,17 @@ node maskpair.cjs examples/before.png examples/after.png --layout examples/layou
 
 [布局示例](examples/layout.json) 的矩形顺序是 `[横坐标, 纵坐标, 宽度, 高度]`。原点在左上角。四项都是整数像素，包含左、上边界，不含右、下边界。文件须为 UTF-8 JSON，最大 64 KiB。
 
+### 检查可能的整页平移
+
+```sh
+node maskpair.cjs examples/before.png examples/shifted.png --layout examples/shifted-layout.json --shift --markdown --zh
+```
+
+去掉 `--markdown` 输出 JSON。给这组示例加 `--max-changed 540` 会返回 1，因为预算依据是原始变化数。`--shift` 需要单独使用，不能同时传 `--map-only` 或 `--out`。默认统计报告仍可交给 BuildSlip。
+
 ## 一起审阅多项检查
 
-用默认的统计 JSON 检查可见区域变化。示例中 540 个像素发生变化，距离 600 个的上限还差 60 个。文件里没有截图像素和网格位置。 把 `maskpair-counts/1` 文件导入 [BuildSlip](https://github.com/DamienHarry/buildslip)，也可以加入同一次运行的其他报告。
+用默认的统计 JSON 检查可见区域变化。示例中 540 个像素发生变化，距离 600 个的上限还差 60 个。文件里没有截图像素和网格位置。把 `maskpair-counts/1` 文件导入 [BuildSlip](https://github.com/DamienHarry/buildslip)，也可以加入同一次运行的其他报告。
 
 ```sh
 node maskpair.cjs examples/before.png examples/after.png --layout examples/layout.json > pixels.json

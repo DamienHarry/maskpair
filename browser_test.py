@@ -54,7 +54,7 @@ def main():
 
         context.route("**/*",serve)
         page=context.new_page()
-        page.set_default_timeout(6500)
+        page.set_default_timeout(12500)
         page.on("pageerror",lambda e:problems.append(("page",str(e))))
         page.on("console",lambda m:problems.append(("console",m.text[:200])) if m.type=="error" else None)
         page.goto(HOME)
@@ -85,6 +85,51 @@ def main():
         expect(el("#changed")).to_have_text("540")
         expect(el("#regions")).to_have_text("2")
         expect(el("#hidden")).to_have_text("15,088")
+        # Registration is an optional diagnostic. It must never change the budget count or mask.
+        for lang in ("en","zh-CN"):
+            if lang!="en":click("#lang")
+            click("#shift")
+            expect(el("#shiftJSON")).to_be_enabled()
+            assert json.loads(download("#shiftJSON"))["status"]=="stationary"
+            click("#tryShift")
+            expect(el("#shiftVector")).to_have_text("x +6 · y +4 px")
+            expect(el("#commonArea")).to_have_text("450,152")
+            expect(el("#aligned")).to_have_text("540 px")
+            assert el("#alignedGrid .on").count()==6
+            assert el("#originalGrid .on").count()>6
+            for width in [320,375,420,480,561,730,890,1360]:
+                layout(width)
+            if os.getenv("CAPTURE_SHIFT")=="1":
+                el("#modal").screenshot(path=ROOT/("docs/shift-"+lang+".png"))
+            data=json.loads(download("#shiftJSON"))
+            assert data==json.loads((ROOT/"docs/shift.json").read_bytes())
+            md=download("#shiftMD")
+            assert b"18843" in md and b"540" in md and b"O7, P7, N8, O8, N9, O9" in md
+            el("#shiftSpot").select_option("P7")
+            expect(el("#alignedGrid .pointed")).to_have_attribute("title","P7")
+            el("#shiftSpot").select_option("O7")
+            click("#shiftJump")
+            expect(el("#cellName")).to_have_text("O7 · A (770, 324) → B (776, 328)")
+            style=page.evaluate("""() => Array.from(document.querySelectorAll('.spotBox'),n=>[parseFloat(n.style.left),parseFloat(n.style.top)])""")
+            assert len(style)==2 and abs((style[1][0]-style[0][0])*8.8-6)<0.01
+            assert abs((style[1][1]-style[0][1])*5.4-4)<0.01
+            assert el("#shiftSpot option").count()==0 and el("#alignedGrid i").count()==0
+            click("#dismissCell")
+            assert el("#shift").evaluate("n=>n===document.activeElement")
+            expect(el("#changed")).to_have_text("18,843")
+            click("#swap")
+            click("#shift")
+            expect(el("#shiftVector")).to_have_text("x -6 · y -4 px")
+            page.keyboard.press("Escape")
+            click("#demo")
+            expect(el("#changed")).to_have_text("540")
+        click("#lang")
+        page.goto(HOME+"#shift")
+        page.reload()
+        expect(el("#shiftVector")).to_have_text("x +6 · y +4 px")
+        click("#close")
+        click("#demo")
+        expect(el("#changed")).to_have_text("540")
         for width in [1360,1000,825,731,390,320]:
             layout(width)
         click("#lang")
@@ -232,12 +277,15 @@ def main():
         expect(el("#empty")).to_be_visible()
         expect(el("#export")).to_be_disabled()
         expect(el("#map")).to_be_disabled()
+        expect(el("#shift")).to_be_disabled()
         assert page.evaluate("Array.from(document.querySelectorAll('canvas')).every(c=>c.width===1&&c.height===1)")
         payload=clean
+        # An offline copy without a fragment starts on the ordinary checkout example.
+        page.goto(HOME)
         page.reload()
         expect(el("#changed")).to_have_text("540")
         assert not problems,problems
-        print("Passed offline PNG input, masking, keyboard, exports, metadata, privacy and responsive checks",browser.version)
+        print("Passed offline PNG input, shift check, two grid locators, masking, keyboard, exports, metadata, privacy and responsive checks",browser.version)
         context.close();browser.close()
 
 

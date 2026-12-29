@@ -7,6 +7,9 @@
 !docs/zh-CN.png
 !examples/before.png
 !examples/after.png
+!examples/shifted.png
+!docs/shift-en.png
+!docs/shift-zh-CN.png
 !examples/comparison.png
 maskpair-*.json
 maskpair-*.md

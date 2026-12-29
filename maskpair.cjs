@@ -9,6 +9,9 @@ const m=require("./src/core.mjs");
 const usage=[
   "Usage: node maskpair.cjs BEFORE.png AFTER.png [options]",
   "  --layout PLAN.json   Apply a saved MaskPair layout to this exact resolution",
+  "  --shift              Report a possible integer offset and residual counts",
+  "                       without changing the original budget verdict.",
+  "                       Use separately from --out or --map-only.",
   "  --max-changed N      Exit 1 if more than N visible pixels differ",
   "  --out DIR            Write 3 flattened PNGs and 2 reports to a NEW directory",
   "  --map-only DIR       Write a coarse change map (SVG, JSON, Markdown) to",
@@ -96,7 +99,7 @@ function main(args) {
   try {
     parsed=parseArgs({args,allowPositionals:true,options:{
       layout:{type:"string"},out:{type:"string"},"max-changed":{type:"string"},
-      "map-only":{type:"string"},"allow-unmasked":{type:"boolean"},markdown:{type:"boolean"},zh:{type:"boolean"},
+      shift:{type:"boolean"},"map-only":{type:"string"},"allow-unmasked":{type:"boolean"},markdown:{type:"boolean"},zh:{type:"boolean"},
       help:{type:"boolean",short:"h"}
     },tokens:true});
   }catch{throw Error("usage");}
@@ -105,6 +108,7 @@ function main(args) {
   const flags=parsed.tokens.filter(t=>t.kind==="option").map(t=>t.name);
   if(files.length!==2||new Set(flags).size!==flags.length||o.out===""||o.layout==="")throw Error("usage");
   const mapOnly=o["map-only"];
+  if(o.shift&&(o.out||mapOnly))throw Error("usage");
   if(mapOnly===""||mapOnly&&(o.out||o["allow-unmasked"]))throw Error("usage");
   const budget=o["max-changed"];
   if(budget!==undefined&&(!/^\d+$/.test(budget)||!Number.isSafeInteger(Number(budget))))throw Error("usage");
@@ -125,8 +129,8 @@ function main(args) {
   if(!result.counts.visible)throw Error("empty");
   if(o.out)write(o.out,PNG,result,o.zh);
   if(mapOnly)writeMap(mapOnly,result.map,o.zh);
-  const data=mapOnly?result.map:result.counts;
-  const summarize=mapOnly?m.mapMarkdown:m.markdown;
+  const data=o.shift?m.explainShift(result):mapOnly?result.map:result.counts;
+  const summarize=o.shift?m.shiftMarkdown:mapOnly?m.mapMarkdown:m.markdown;
   process.stdout.write(o.markdown?summarize(data,o.zh):JSON.stringify(data,null,2)+"\n");
   if(budget!==undefined&&result.counts.changed>Number(budget)){
     console.error("MaskPair: changed pixels exceed budget.");

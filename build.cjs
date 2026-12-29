@@ -12,6 +12,7 @@ function build(){
   }
   const legal=read("LICENSE")+"\n\npixelmatch 8.0.0 · https://github.com/mapbox/pixelmatch\n\n"+read("vendor/PIXELMATCH-LICENSE");
   const fixture=JSON.stringify({before:raw("examples/before.png").toString("base64"),
+    shifted:raw("examples/shifted.png").toString("base64"),shiftLayout:JSON.parse(read("examples/shifted-layout.json")),
     after:raw("examples/after.png").toString("base64"),layout:JSON.parse(read("examples/layout.json"))});
   const core=read("src/core.mjs").replace('import pixelmatch from "../vendor/pixelmatch.mjs";',"")
     .replace(/^export \{([^}]+)\};$/m,"return {$1};");

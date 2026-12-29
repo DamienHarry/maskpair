@@ -73,7 +73,7 @@ function overlays(temp=null){
       continue;
     }
     if(!temp&&locator){
-      rectangle(layer(host,"spotBox"),locator,w,h);
+      rectangle(layer(host,"spotBox"),pane.id==="paneB"&&locatorB?locatorB:locator,w,h);
       continue;
     }
     if(!temp&&result){
@@ -148,7 +148,7 @@ function display(){
   const live=!!result&&!!state;
   $("empty").hidden=live;
   $("stage").hidden=$("summary").hidden=$("inspect").hidden=!live;
-  for(const node of all(".tools button,#map,#export,#swap,#clear"))node.disabled=!live;
+  for(const node of all(".tools button,#map,#shift,#export,#swap,#clear"))node.disabled=!live;
   $("maskLabel").textContent=t("masks");
   $("sampleBadge").hidden=!state?.demo;
   $("hint").textContent="";
@@ -175,7 +175,7 @@ function display(){
   const hint=!counts.visible?"allHidden":mode==="swipe"?"slideHint":mode==="diff"?"diffHint":
     !counts.rectangles?"unmasked":original?"hint":"editHint";
   $("hint").textContent=t(hint);
-  $("map").disabled=$("export").disabled=!counts.visible;
+  $("shift").disabled=$("map").disabled=$("export").disabled=!counts.visible;
   renderSingle();inspector();overlays();
 }
 function recompute(newState,computed=null){
@@ -234,14 +234,15 @@ function setPair(left,right,config,demo=false){
   undo.length=redo.length=0;
   recompute(next,r);
 }
-async function example(){
+async function example(shifted=false){
   if(state&&!state.demo&&!confirm(t("replace")))return;
   const attempt=++pending;
   try{
-    const buffers=await Promise.all([sample.before,sample.after].map(data=>
+    const buffers=await Promise.all([sample.before,shifted?sample.shifted:sample.after].map(data=>
       decode(Uint8Array.from(atob(data),ch=>ch.charCodeAt(0)))));
     if(attempt!==pending||modal.open)return;
-    setPair(buffers[0],buffers[1],sample.layout,true);
+    setPair(buffers[0],buffers[1],shifted?sample.shiftLayout:sample.layout,shifted?"shift":true);
+    if(shifted)openPage("shift");
   }catch(e){if(attempt===pending)problem(e,"pickError");}
 }
 function clearSession(){
@@ -259,6 +260,7 @@ function clearSession(){
   resetMessage();display();show(t("cleared"));
 }
 function closePage(){
+  if(page==="shift")clearShift();
   if(page==="grid"){
     previewTicket++;
     if(previewLink)URL.revokeObjectURL(previewLink);
@@ -310,6 +312,7 @@ function openPage(name){
     review("preview");
   }
   modal.showModal();
+  if(name==="shift")openShift();
   modal.scrollTop=0;
 }
 function showInputs(){
@@ -459,6 +462,88 @@ function saveImage(id,name){
     }else $(id).toBlob(done,"image/png");
   }catch{show(t("exportError"));}
 }
+let shiftReport=null,shiftTicket=0,locatorB=null;
+function clearShift(){
+  shiftTicket++;
+  shiftReport=null;
+  for(const id of ["shiftStatus","shiftSpot","shiftOriginal","shiftVotes","shiftVector","commonArea",
+    "leftOut","atOriginal","aligned","originalGrid","alignedGrid"])$(id).replaceChildren();
+  for(const id of ["originalGrid","alignedGrid"])$(id).removeAttribute("aria-label");
+  $("shiftResult").hidden=true;
+  $("shiftMD").disabled=$("shiftJSON").disabled=true;
+}
+function shiftGrid(id,map,label){
+  const host=$(id),active=new Set(map.cells);
+  host.style.gridTemplateColumns="repeat("+map.columns+", minmax(0,1fr))";
+  host.style.gridTemplateRows="repeat("+map.rows+", minmax(0,1fr))";
+  host.setAttribute("aria-label",label+" · "+(map.cells.join(", ")||t("noActive")));
+  const fragment=document.createDocumentFragment();
+  for(let y=0;y<map.rows;y++)for(let x=0;x<map.columns;x++){
+    const cell=document.createElement("i"),ref=String.fromCharCode(65+x)+(y+1);
+    if(active.has(ref))cell.className="on";
+    cell.title=ref;fragment.append(cell);
+  }
+  host.replaceChildren(fragment);
+}
+function openShift(){
+  clearShift();
+  $("tryShift").hidden=state.demo==="shift";
+  $("shiftStatus").textContent=t("shiftWait");
+  const ticket=shiftTicket,snapshot=revision;
+  requestAnimationFrame(()=>{
+    if(ticket!==shiftTicket||snapshot!==revision||page!=="shift"||!modal.open)return;
+    try{
+      const report=engine.explainShift(result),e=report.estimate;
+      $("shiftStatus").textContent=engine.shiftDescription(report.status,zh);
+      $("shiftOriginal").textContent=(zh?"原始变化（用于预算） · ":"Original budget count · ")+number(report.original.changed)+" px";
+      if(report.forward){
+        const format=v=>number(v.support)+"/"+number(v.anchors);
+        $("shiftVotes").textContent=(zh?"最佳候选匹配角点":"Corner matches for each best candidate")+
+          " · A → B "+format(report.forward)+" · B → A "+format(report.reverse);
+      }
+      if(e){
+        const sign=n=>(n>0?"+":"")+n;
+        const pct=(1-e.residual/e.unshifted)*100;
+        const reduction=e.residual&&pct>99.9?">99.9":String(Math.round(pct*10)/10);
+        $("shiftStatus").textContent=zh?"对齐后，共同区域中的变化像素减少了 "+reduction+"%。":
+          "Alignment reduces changed pixels in the common area by "+reduction+"%.";
+        $("shiftVector").textContent="x "+sign(e.dx)+" · y "+sign(e.dy)+" px";
+        $("commonArea").textContent=number(e.compared);
+        $("leftOut").textContent=number(e.excluded);
+        $("atOriginal").textContent=number(e.unshifted)+" px";
+        $("aligned").textContent=number(e.residual)+" px";
+        shiftGrid("originalGrid",e.unshiftedMap,t("atOriginal"));
+        shiftGrid("alignedGrid",e.map,t("aligned"));
+        $("shiftSpot").replaceChildren(...e.map.cells.map(label=>new Option(label,label)));
+        $("shiftLocate").hidden=!e.map.cells.length;
+        highlightShiftSpot();
+        $("shiftResult").hidden=false;
+      }
+      shiftReport=report;
+      $("shiftMD").disabled=$("shiftJSON").disabled=false;
+    }catch(e){$("shiftStatus").textContent="";problem(e);}
+  });
+}
+function highlightShiftSpot(){
+  const selected=$("shiftSpot").value;
+  for(const cell of all("#originalGrid i, #alignedGrid i"))cell.classList.toggle("pointed",cell.title===selected);
+}
+function shiftJump(){
+  const e=shiftReport?.estimate;
+  const address=$("shiftSpot").value;
+  if(!e||!e.map.cells.includes(address))return;
+  const col=address.charCodeAt(0)-65,row=Number(address.slice(1))-1;
+  const {width:w,height:h}=state.config,{columns,rows}=e.map;
+  // The locator is a navigation aid. It never changes either mask.
+  const x=Math.max(0,-e.dx,Math.ceil(col*w/columns)),y=Math.max(0,-e.dy,Math.ceil(row*h/rows));
+  const right=Math.min(w,w-e.dx,Math.ceil((col+1)*w/columns)),bottom=Math.min(h,h-e.dy,Math.ceil((row+1)*h/rows));
+  locator=[x,y,right-x,bottom-y];
+  locatorB=[x+e.dx,y+e.dy,right-x,bottom-y];
+  closePage();mode="pair";
+  $("cellName").textContent=address+" · A ("+x+", "+y+") → B ("+locatorB[0]+", "+locatorB[1]+")";
+  $("cellHint").hidden=false;display();
+  $("dismissCell").focus({preventScroll:true});$("stage").scrollIntoView({block:"center"});
+}
 function openMap(){
   const map=result.map;
   const preview=new Image(816,600);
@@ -500,7 +585,7 @@ function prepareMapPNG(){
   }).catch(()=>{if(current())fail();});
 }
 function clearLocator(){
-  locator=null;
+  locator=locatorB=null;
   $("cellName").textContent="";$("cellHint").hidden=true;
 }
 function locateCell(){
@@ -511,14 +596,15 @@ function locateCell(){
   // Invert floor(x * columns / width) using half-open integer intervals.
   const x=Math.ceil(col*w/columns),right=Math.ceil((col+1)*w/columns);
   const y=Math.ceil(row*h/rows),bottom=Math.ceil((row+1)*h/rows);
-  locator=[x,y,right-x,bottom-y];
+  locatorB=null;locator=[x,y,right-x,bottom-y];
   closePage();mode="pair";
   $("cellName").textContent=address+" · x "+x+"–"+(right-1)+" · y "+y+"–"+(bottom-1);
   $("cellHint").hidden=false;display();
   $("dismissCell").focus({preventScroll:true});$("stage").scrollIntoView({block:"center"});
 }
 function dismissLocator(){
-  clearLocator();overlays();$("map").focus({preventScroll:true});
+  const target=locatorB?"shift":"map";
+  clearLocator();overlays();$(target).focus({preventScroll:true});
 }
 
 function review(key){
@@ -574,7 +660,13 @@ $("license").textContent=$("runtime").textContent.split("/*")[1].split("*/")[0].
 modal.setAttribute("aria-labelledby","dialogTitle");
 modal.addEventListener("cancel",e=>{e.preventDefault();closePage();});
 click("close",closePage);
-click("demo",example);
+click("demo",()=>example());
+click("shift",()=>openPage("shift"));
+click("tryShift",()=>{closePage();example(true);});
+click("shiftJump",shiftJump);
+listen("shiftSpot","change",highlightShiftSpot);
+click("shiftMD",()=>{if(shiftReport)saveText("shift.md",engine.shiftMarkdown(shiftReport,zh),"text/markdown");});
+click("shiftJSON",()=>{if(shiftReport)saveJSON("shift.json",shiftReport);});
 click("saveApp",()=>saveText("offline.html",cleanApp,"text/html"));
 click("lang",()=>{cancelDrag();zh=!zh;resetMessage();language();display();});
 click("clear",clearSession);
@@ -678,4 +770,4 @@ document.addEventListener("paste",e=>{
   if(!images.length)return;
   e.preventDefault();takeFiles(images);
 });
-language();display();example();
+language();display();example(location.hash==="#shift");
