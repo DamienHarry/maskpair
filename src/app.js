@@ -264,7 +264,7 @@ function closePage(){
     if(previewLink)URL.revokeObjectURL(previewLink);
     previewLink="";
     $("saveMapPNG").removeAttribute("href");$("saveMapPNG").hidden=true;
-    $("mapImage").removeAttribute("src");$("mapImage").alt="";
+    $("mapHolder").replaceChildren();
     $("spot").replaceChildren();
   }
   if(page==="open"){
@@ -461,8 +461,11 @@ function saveImage(id,name){
 }
 function openMap(){
   const map=result.map;
-  $("mapImage").alt=t("gridAlt")+" · "+(map.cells.join(", ")||t("noActive"));
-  $("mapImage").src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(engine.mapSVG(map,zh));
+  const preview=new Image(816,600);
+  preview.id="mapImage";
+  preview.alt=t("gridAlt")+" · "+(map.cells.join(", ")||t("noActive"));
+  preview.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(engine.mapSVG(map,zh));
+  $("mapHolder").replaceChildren(preview);
   $("spot").replaceChildren(...map.cells.map(address=>new Option(address,address)));
   $("locate").hidden=!map.cells.length;
   $("noActive").hidden=!!map.cells.length;

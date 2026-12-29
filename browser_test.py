@@ -92,7 +92,9 @@ def main():
         for width in [320,375,690,810,1280]:
             layout(width)
         click("#lang")
+        assert el("#mapImage").count()==0
         click("#map")
+        assert el("#mapImage").evaluate("img=>img.decode().then(()=>img.naturalWidth===816)")
         for width in [1350,890,480,375,320,1280]:
             layout(width)
         expected={"format":"maskpair-map/1","columns":16,"rows":10,
@@ -123,7 +125,8 @@ def main():
         click("#locateCell")
         assert el(".spotBox").count()==2
         expect(el("#cellName")).to_have_text("O7 · x 770–824 · y 324–377")
-        assert not el("#mapImage").get_attribute("src") and el("#spot option").count()==0
+        assert el("#mapImage").count()==0 and el("#spot option").count()==0
+        assert not el("#saveMapPNG").get_attribute("href")
         page.keyboard.press("Escape")
         expect(el("#cellHint")).not_to_be_visible()
         click("#lang")
